@@ -1,0 +1,249 @@
+<script setup>
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { Room, createLocalVideoTrack, createLocalAudioTrack, VideoPresets } from 'livekit-client'
+import { displayName, NAME_MAX } from '../composables/useGuest'
+import { useMicLevel } from '../composables/useMicLevel'
+import { unlockSounds } from '../lib/sounds'
+import Icon from './Icon.vue'
+import VideoTrack from './VideoTrack.vue'
+
+const props = defineProps({
+  room: { type: Object, required: true },
+  busy: Boolean,
+  error: String,
+  isHost: Boolean,
+})
+const emit = defineEmits(['join'])
+const PREFS_KEY = 'kongkow_media_prefs'
+const saved = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
+  } catch {
+    return {}
+  }
+})()
+
+const name = displayName // auto-fill dari localStorage (kongkow_display_name)
+const micOn = ref(saved.micOn ?? true)
+const camOn = ref(saved.camOn ?? true)
+const devices = ref({ audioinput: [], videoinput: [], audiooutput: [] })
+const audioInputId = ref(saved.audioInputId || '')
+const videoInputId = ref(saved.videoInputId || '')
+const audioOutputId = ref(saved.audioOutputId || '')
+const videoTrack = shallowRef(null)
+const audioTrack = shallowRef(null)
+const camError = ref('')
+const micError = ref('')
+const starting = ref(true)
+
+const level = useMicLevel(computed(() => audioTrack.value?.mediaStreamTrack || null))
+const canJoin = computed(() => name.value.trim().length > 0 && !props.busy)
+const scheduled = computed(() =>
+  props.room.scheduled_at
+    ? new Date(props.room.scheduled_at).toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' })
+    : null,
+)
+
+function mediaErrorMessage(e, what) {
+  if (e?.name === 'NotAllowedError') return `${what[0].toUpperCase() + what.slice(1)} permission was denied. Allow it in your browser settings.`
+  if (e?.name === 'NotFoundError') return `No ${what} detected.`
+  if (e?.name === 'NotReadableError') return `Your ${what} is being used by another app.`
+  return `Could not access your ${what}.`
+}
+
+async function startVideo() {
+  videoTrack.value?.stop()
+  videoTrack.value = null
+  if (!camOn.value) return
+  try {
+    camError.value = ''
+    videoTrack.value = await createLocalVideoTrack({
+      deviceId: videoInputId.value || undefined,
+      resolution: VideoPresets.h720.resolution,
+    })
+  } catch (e) {
+    camError.value = mediaErrorMessage(e, 'camera')
+    camOn.value = false
+  }
+}
+
+async function startAudio() {
+  audioTrack.value?.stop()
+  audioTrack.value = null
+  if (!micOn.value) return
+  try {
+    micError.value = ''
+    audioTrack.value = await createLocalAudioTrack({
+      deviceId: audioInputId.value || undefined,
+      echoCancellation: true,
+      noiseSuppression: true,
+    })
+  } catch (e) {
+    micError.value = mediaErrorMessage(e, 'microphone')
+    micOn.value = false
+  }
+}
+
+async function refreshDevices() {
+  const [a, v, o] = await Promise.all([
+    Room.getLocalDevices('audioinput', false).catch(() => []),
+    Room.getLocalDevices('videoinput', false).catch(() => []),
+    Room.getLocalDevices('audiooutput', false).catch(() => []),
+  ])
+  const clean = (list) => list.filter((d) => d.deviceId)
+  devices.value = { audioinput: clean(a), videoinput: clean(v), audiooutput: clean(o) }
+  // Pilihan tersimpan yang sudah tidak ada -> kembali ke default
+  if (audioInputId.value && !a.some((d) => d.deviceId === audioInputId.value)) audioInputId.value = ''
+  if (videoInputId.value && !v.some((d) => d.deviceId === videoInputId.value)) videoInputId.value = ''
+  if (audioOutputId.value && !o.some((d) => d.deviceId === audioOutputId.value)) audioOutputId.value = ''
+}
+
+onMounted(async () => {
+  await Promise.all([startVideo(), startAudio()])
+  await refreshDevices()
+  starting.value = false
+  navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices)
+})
+
+onBeforeUnmount(() => {
+  navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices)
+  videoTrack.value?.stop()
+  audioTrack.value?.stop()
+})
+
+watch(videoInputId, () => !starting.value && startVideo())
+watch(audioInputId, () => !starting.value && startAudio())
+
+async function toggleCam() {
+  camOn.value = !camOn.value
+  await startVideo()
+}
+async function toggleMic() {
+  micOn.value = !micOn.value
+  await startAudio()
+}
+
+function join() {
+  if (!canJoin.value) return
+  unlockSounds() // gesture pengguna → notifikasi suara boleh diputar nanti
+  const media = {
+    micOn: micOn.value,
+    camOn: camOn.value,
+    audioInputId: audioInputId.value,
+    videoInputId: videoInputId.value,
+    audioOutputId: audioOutputId.value,
+  }
+  const prefs = {
+    name: name.value.trim().slice(0, NAME_MAX),
+    micOn: micOn.value,
+    camOn: camOn.value,
+    audioInputId: audioInputId.value,
+    videoInputId: videoInputId.value,
+    audioOutputId: audioOutputId.value,
+  }
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(media))
+  } catch {}
+  videoTrack.value?.stop()
+  audioTrack.value?.stop()
+  videoTrack.value = null
+  audioTrack.value = null
+  emit('join', prefs)
+}
+
+const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
+</script>
+
+<template>
+  <div class="mx-auto grid max-w-6xl items-center gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[1.4fr_1fr] lg:py-12">
+    <!-- Preview -->
+    <div>
+      <div class="relative aspect-video overflow-hidden rounded-2xl bg-slate-900 shadow-lg">
+        <VideoTrack v-if="videoTrack" :track="videoTrack" mirror />
+        <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300">
+          <span v-if="starting">Starting camera…</span>
+          <span v-else>Camera is off</span>
+          <span v-if="camError" class="px-6 text-center text-sm text-red-300">{{ camError }}</span>
+        </div>
+        <div class="absolute left-4 top-4 rounded-full bg-black/40 px-3 py-1 text-sm text-white">{{ name || 'You' }}</div>
+
+        <!-- Mic level -->
+        <div v-if="micOn" class="absolute bottom-4 left-4 flex h-8 items-end gap-0.5 rounded-full bg-black/40 px-3 py-1.5" title="Microphone level">
+          <span
+            v-for="i in 10"
+            :key="i"
+            class="w-1 rounded-full transition-all duration-75"
+            :class="level * 10 >= i ? 'bg-brand-400' : 'bg-white/30'"
+            :style="{ height: `${30 + i * 7}%` }"
+          />
+        </div>
+
+        <div class="absolute inset-x-0 bottom-4 flex justify-center gap-3">
+          <button class="ctrl" :class="!micOn && 'ctrl-off'" :title="micOn ? 'Turn off microphone' : 'Turn on microphone'" @click="toggleMic">
+            <Icon :name="micOn ? 'mic' : 'mic-off'" />
+          </button>
+          <button class="ctrl" :class="!camOn && 'ctrl-off'" :title="camOn ? 'Turn off camera' : 'Turn on camera'" @click="toggleCam">
+            <Icon :name="camOn ? 'video' : 'video-off'" />
+          </button>
+        </div>
+      </div>
+      <p v-if="micError" class="mt-2 text-sm text-red-600">{{ micError }}</p>
+
+      <!-- Device pickers -->
+      <div class="mt-4 grid gap-2 sm:grid-cols-3">
+        <label class="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm text-slate-700">
+          <Icon name="mic" :size="16" class="shrink-0 text-slate-500" />
+          <select v-model="audioInputId" class="min-w-0 flex-1 truncate bg-transparent outline-none" aria-label="Microphone">
+            <option value="">Default</option>
+            <option v-for="(d, i) in devices.audioinput" :key="d.deviceId" :value="d.deviceId">{{ deviceLabel(d, i, 'Microphone') }}</option>
+          </select>
+        </label>
+        <label v-if="devices.audiooutput.length" class="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm text-slate-700">
+          <Icon name="volume" :size="16" class="shrink-0 text-slate-500" />
+          <select v-model="audioOutputId" class="min-w-0 flex-1 truncate bg-transparent outline-none" aria-label="Speaker">
+            <option value="">Default</option>
+            <option v-for="(d, i) in devices.audiooutput" :key="d.deviceId" :value="d.deviceId">{{ deviceLabel(d, i, 'Speaker') }}</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm text-slate-700">
+          <Icon name="video" :size="16" class="shrink-0 text-slate-500" />
+          <select v-model="videoInputId" class="min-w-0 flex-1 truncate bg-transparent outline-none" aria-label="Camera">
+            <option value="">Default</option>
+            <option v-for="(d, i) in devices.videoinput" :key="d.deviceId" :value="d.deviceId">{{ deviceLabel(d, i, 'Camera') }}</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <!-- Join panel -->
+    <div class="text-center lg:text-left">
+      <h1 class="text-2xl font-normal text-slate-900 sm:text-3xl">{{ room.title }}</h1>
+      <p v-if="scheduled" class="mt-1 text-sm text-brand-700">{{ scheduled }}</p>
+      <p v-if="room.description" class="mt-2 whitespace-pre-line text-sm text-slate-600">{{ room.description }}</p>
+      <p class="mt-2 font-mono text-sm text-slate-400">{{ room.room_code }}</p>
+
+      <p v-if="isHost" class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-sm text-amber-900">
+        <Icon name="crown" :size="14" /> You are the host of this room
+      </p>
+
+      <form class="mt-6 space-y-4" @submit.prevent="join">
+        <label class="block text-left">
+          <span class="mb-1 block text-sm font-medium text-slate-700">Display name</span>
+          <input v-model="name" class="input" :maxlength="NAME_MAX" placeholder="Your name" required autofocus />
+        </label>
+        <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-slate-600 lg:justify-start">
+          <label class="flex items-center gap-2">
+            <input type="checkbox" class="accent-brand-700" :checked="!micOn" @change="toggleMic" /> Join with mic muted
+          </label>
+          <label class="flex items-center gap-2">
+            <input type="checkbox" class="accent-brand-700" :checked="!camOn" @change="toggleCam" /> Join with camera off
+          </label>
+        </div>
+        <button class="btn-primary w-full py-3 text-base sm:w-auto sm:px-10" :disabled="!canJoin">
+          {{ busy ? 'Connecting…' : 'Join now' }}
+        </button>
+        <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      </form>
+    </div>
+  </div>
+</template>

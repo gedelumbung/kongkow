@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0d9488;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #115e59;
+  --color-ink: #0b1220;
+}
+
+html, body, #app { height: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-brand-700 text-white hover:bg-brand-800; }
+@utility btn-ghost { @apply btn text-brand-700 hover:bg-brand-50; }
+@utility btn-outline { @apply btn border border-slate-300 text-slate-700 hover:bg-slate-50; }
+@utility input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20; }
+@utility input-dark { @apply w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-500 focus:border-brand-400; }
+@utility ctrl { @apply relative inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-700/80 text-white transition hover:bg-slate-600 sm:size-12; }
+@utility ctrl-off { @apply bg-red-600 hover:bg-red-500; }
+@utility ctrl-active { @apply bg-brand-400 text-ink hover:bg-brand-400/90; }
+@utility menu { @apply absolute z-40 min-w-48 overflow-hidden rounded-xl border border-white/10 bg-slate-800 py-1 text-sm text-slate-100 shadow-2xl; }
+@utility menu-item { @apply flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10; }
+
+@keyframes float-up {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  10% { opacity: 1; transform: translate(0, -20px) scale(1.1); }
+  100% { transform: translate(var(--drift, 0), -70vh) scale(1); opacity: 0; }
+}
+.reaction-float { animation: float-up 4s ease-out forwards; }
+
+@keyframes hand-wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+.hand-wave { animation: hand-wave 1.2s ease-in-out 2; transform-origin: 70% 80%; }
+
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; }
