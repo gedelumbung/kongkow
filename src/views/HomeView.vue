@@ -7,6 +7,7 @@ import { toast } from '../lib/toast'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import AppFooter from '../components/AppFooter.vue'
+import HeroIllustration from '../components/HeroIllustration.vue'
 
 const router = useRouter()
 
@@ -174,9 +175,7 @@ function forget(r) {
       </section>
 
       <section v-else class="hidden items-center justify-center lg:flex">
-        <div class="grid w-full max-w-md grid-cols-3 gap-2">
-          <div v-for="i in 9" :key="i" class="aspect-video rounded-xl" :class="i === 5 ? 'bg-brand-600 ring-4 ring-brand-400' : 'bg-slate-200'" />
-        </div>
+        <HeroIllustration />
       </section>
     </main>
 
