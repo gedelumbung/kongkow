@@ -1,13 +1,13 @@
 /**
  * POST /api/end-room   (Addendum §5 — "Akhiri Rapat untuk Semua")
  * Body: { room_code, host_secret }
- * Set is_active = false (service role) lalu deleteRoom di LiveKit (memutus semua peserta).
+ * deleteRoom di LiveKit (memutus semua peserta) + hapus chat. Link room tetap berlaku dan bisa dipakai lagi.
  */
-import { handler, readJson, json, requireHost, deactivateRoom, roomService } from '../lib/common.js'
+import { handler, readJson, json, requireHost, roomService, clearRoomMessages } from '../lib/common.js'
 
 export default handler(async (req) => {
   const { code, room } = await requireHost(await readJson(req))
-  await deactivateRoom(room.id)
+  await clearRoomMessages(room.id)
   try {
     await roomService().deleteRoom(code)
   } catch (e) {

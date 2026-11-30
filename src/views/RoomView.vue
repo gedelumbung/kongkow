@@ -16,7 +16,7 @@ const session = ref(null)
 const busy = ref(false)
 const joinError = ref('')
 const leftReason = ref(null)
-const endedMessage = ref('The host has closed this room.')
+const endedMessage = ref('The host ended the call for everyone. The link still works — you can join again anytime.')
 
 // Hanya untuk tampilan Pre-Join; hak host sebenarnya diputuskan server (is_host dari /api/get-token).
 const hasHostSecret = computed(() => isHostOf(props.code))
@@ -109,7 +109,10 @@ const leftMessage = computed(() => {
       <template v-else-if="phase === 'ended'">
         <h1 class="text-2xl text-slate-900">This call has ended</h1>
         <p class="mt-2 text-slate-600">{{ endedMessage }}</p>
-        <RouterLink to="/" class="btn-primary mt-8">Create a new room</RouterLink>
+        <div class="mt-8 flex justify-center gap-2">
+          <button v-if="room?.is_active" class="btn-outline" @click="load">Join again</button>
+          <RouterLink to="/" class="btn-primary">Back to home</RouterLink>
+        </div>
       </template>
 
       <template v-else-if="phase === 'left'">

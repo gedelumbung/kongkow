@@ -1,101 +1,276 @@
 # KongKow
 
-Aplikasi video meeting berbasis web (mirip Google Meet) — **tanpa daftar, tanpa login, tanpa instal**.
-Isi nama → buat room → bagikan tautan. Hingga 25 peserta dengan kamera aktif + screen share.
+**Browser-based video meetings with no sign-up, no login and no install.**
+Enter your name, create a room, share the link. Up to 25 participants with cameras on, plus screen sharing.
 
-Mengikuti **PRD KongKow v1.0** + **Addendum "Instant Guest Mode & Host Secret Authentication"**.
+- **No accounts.** Each browser gets an anonymous guest identity. Host rights belong to the browser that created the room.
+- **Long-lived links.** A room link keeps working for as long as it is used at least once a year.
+- **Session-scoped chat.** Messages are kept while a call is running and are deleted once everyone has left.
 
-| Lapisan | Teknologi |
+---
+
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Deploying to Netlify](#deploying-to-netlify)
+- [How identity and host rights work](#how-identity-and-host-rights-work)
+- [Room and chat lifecycle](#room-and-chat-lifecycle)
+- [Security model](#security-model)
+- [API reference](#api-reference)
+- [Project structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Features
+
+**Rooms**
+- Instant rooms with human-friendly codes (`xxx-yyyy-zzz`), shared as `/room/{code}`. A bare `/{code}` link redirects there too.
+- Scheduled rooms with a title, description and start time.
+- A "Your rooms" list on the home page, stored in the browser.
+
+**Before joining**
+- Camera preview and a live microphone level meter.
+- Pickers for microphone, camera and speaker.
+- Options to join with the mic muted or the camera off. Your name and device choices are remembered.
+
+**In the call**
+- Adaptive grid of 1–25 tiles per page: up to 6 on mobile and 12 on tablet. The active speaker is highlighted and moved to page 1.
+- Simulcast at 720p/360p/180p (VP8), with Dynacast and adaptive streaming.
+- Per-participant network quality indicator (Good / Fair / Poor).
+- Keyboard shortcuts: `Ctrl/⌘+D` toggles the mic and `Ctrl/⌘+E` toggles the camera.
+- Screen sharing:
+  - 1080p at 15 fps, with tab or system audio.
+  - Stage view with the shared screen at 80% and the participant strip at 20%, plus full screen and pinning.
+  - One presenter at a time, with a confirmation step before taking over from the current presenter.
+- Chat with clickable links and an unread badge.
+- Raise hand, kept in the order hands were raised.
+- Floating emoji reactions.
+- Notification sounds when someone joins, a message arrives, or someone leaves. They are synthesized with the Web Audio API (no audio files) and can be turned off in **More options → Notification sounds**.
+- Refreshing the page (F5) rejoins you straight away with the same identity, name and host status.
+
+**Host controls**
+- Mute one participant or everyone.
+- Stop someone's screen share.
+- Remove a participant.
+- End the call for everyone. The room link stays valid afterwards.
+
+---
+
+## Architecture
+
+| Layer | Technology |
 |---|---|
-| Frontend | Vue 3 + Vite + Tailwind CSS v4 (SPA di Netlify) |
-| Token & moderasi | Netlify Functions (`netlify/functions/*`) |
-| Data room & chat | Supabase PostgreSQL (anon key, tanpa Supabase Auth) |
-| Chat, reaksi, raise hand | Supabase Realtime (Broadcast + Presence) |
-| Audio/video/screen | LiveKit SFU (Cloud atau self-hosted Docker) |
+| Frontend | Vue 3, Vite, Tailwind CSS v4. A single-page app hosted on Netlify. |
+| Tokens & moderation | Netlify Functions (`netlify/functions/*`) |
+| Room data & chat history | Supabase PostgreSQL. The browser uses the anon key and Supabase Auth is not used. |
+| Live chat, reactions, raise hand | Supabase Realtime (Broadcast + Presence) |
+| Audio, video, screen share | LiveKit SFU (LiveKit Cloud or self-hosted) |
 
-## Setup
-
-### 1. Supabase
-1. Buat project di [supabase.com](https://supabase.com).
-2. Buka **SQL Editor** → jalankan isi [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql).
-3. Catat **Project URL**, **anon key**, dan **service_role key** (Settings → API).
-
-### 2. LiveKit
-- **Cloud**: buat project di [cloud.livekit.io](https://cloud.livekit.io) → catat URL `wss://…`, API key & secret.
-- **Self-hosted**: `docker run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev`
-  (dev: key `devkey`, secret `secret`, URL `ws://localhost:7880`). Untuk produksi ikuti panduan deploy LiveKit.
-
-Pindah dari Cloud ke self-hosted cukup dengan mengganti `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` — frontend menerima URL server dari `/api/get-token`.
-
-### 3. Environment
-```bash
-cp .env.example .env   # lalu isi nilainya
 ```
-Di Netlify, set variabel yang sama di **Site configuration → Environment variables**.
-`SUPABASE_SERVICE_ROLE_KEY` **wajib** dan hanya untuk server — jangan beri prefix `VITE_`.
+ Browser (Vue SPA)
+   │  create room / read room / chat history  ──►  Supabase (anon key, RPCs only)
+   │  chat, reactions, hands (realtime)       ──►  Supabase Realtime
+   │  /api/get-token, /api/moderate, ...      ──►  Netlify Functions ──► Supabase (service role)
+   │                                                                 └─► LiveKit RoomService
+   └─ media (WebRTC)                          ──►  LiveKit SFU
+```
 
-### 4. Jalankan lokal
+The frontend never receives LiveKit credentials. It gets a short-lived JWT and the server URL from `/api/get-token`. To switch between LiveKit Cloud and a self-hosted server, change the `LIVEKIT_*` variables; no code changes are needed.
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- Node.js **22** (Vite 8 needs Node ≥ 20.19)
+- A [Supabase](https://supabase.com) project (the free tier is fine)
+- A LiveKit server: either [LiveKit Cloud](https://cloud.livekit.io) or a self-hosted instance via Docker
+- [Netlify CLI](https://docs.netlify.com/cli/get-started/), which runs the functions locally
+
+### 1. Set up Supabase
+
+1. Create a project.
+2. Open **SQL Editor** and run the migrations in [`supabase/migrations/`](supabase/migrations/) **in order**:
+
+   | File | Purpose |
+   |---|---|
+   | `001_init.sql` | Tables, row-level security, column grants and RPCs |
+   | `002_grant_service_role.sql` | Explicit grants for `service_role`, which newer projects need |
+   | `003_permanent_links.sql` | Reopens rooms that were closed by the old 24-hour expiry rule |
+
+3. In **Project Settings → API Keys**, copy:
+   - the **Project URL**
+   - the **publishable / anon** key
+   - the **secret / service_role** key
+
+### 2. Set up LiveKit
+
+- **LiveKit Cloud:** create a project, then copy the `wss://…` URL, the API key and the API secret.
+- **Self-hosted (local development):**
+  ```bash
+  docker run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev
+  ```
+  This uses URL `ws://localhost:7880`, key `devkey` and secret `secret`. For production, follow the [LiveKit deployment guide](https://docs.livekit.io/home/self-hosting/deployment/).
+
+### 3. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Fill in the values. See [Configuration](#configuration) for what each one does.
+
+### 4. Run locally
+
 ```bash
 npm install
-npx netlify dev        # http://localhost:8888 — Vite + Functions (/api/*)
+npx netlify dev        # http://localhost:8888 (Vite + Functions under /api/*)
 ```
-`npm run dev` saja hanya menjalankan frontend; `/api/*` membutuhkan `netlify dev`.
 
-### 5. Deploy
-Hubungkan repo ke Netlify (build `npm run build`, publish `dist` — sudah di `netlify.toml`).
-Opsional: daftarkan `https://<situs>/api/livekit-webhook` sebagai webhook LiveKit agar `room_participants.left_at` terisi.
+`npm run dev` starts only the Vite frontend on port 5173. The `/api/*` endpoints need `netlify dev`.
 
-## Cara kerja identitas & host
+### Scripts
 
-- **guest_id** — UUID v4 di `localStorage.kongkow_guest_id`; dipakai sebagai identity LiveKit.
-- **display_name** — `localStorage.kongkow_display_name`, auto-fill di beranda & Pre-Join (maks. 50 karakter).
-- **host_secret** — 32-byte hex dibuat di browser saat membuat room, disimpan di `localStorage.kongkow_host_{room_code}`.
-  Database hanya menyimpan `SHA-256(host_secret)`. Server membandingkan hash (constant-time) dan menerbitkan token
-  LiveKit dengan `roomAdmin: true` + flag `is_host` hanya jika cocok.
-- Refresh (F5) di dalam room langsung menyambung kembali dengan guest_id, nama, dan status host yang sama.
-- Hak host terikat pada browser pembuat room. Hapus data browser = kehilangan hak host room tersebut.
+| Command | Description |
+|---|---|
+| `npm run dev` | Vite dev server only (no functions) |
+| `npm run dev:netlify` | Vite and Netlify Functions together |
+| `npm run build` | Production build to `dist/` |
+| `npm run preview` | Preview the production build |
 
-### Keamanan database
-- Klien tidak punya akses SELECT/UPDATE/DELETE langsung ke tabel. Validasi room memakai RPC `get_room(code)` yang tidak
-  mengembalikan `host_secret_hash` dan tidak bisa dipakai untuk me-list semua room aktif.
-- INSERT `rooms` publik hanya untuk kolom tertentu (`is_active` selalu default `true`).
-- Catatan: `REVOKE SELECT (kolom)` saja tidak efektif bila grant level-tabel masih ada (default Supabase), jadi migrasi
-  mencabut grant level-tabel terlebih dahulu.
+---
 
-## API (Netlify Functions)
+## Configuration
 
-| Endpoint | Body | Fungsi |
+| Variable | Where it is used | Description |
 |---|---|---|
-| `POST /api/get-token` | `room_code, guest_id, display_name, host_secret?` | Validasi room → JWT LiveKit → `{ token, url, identity, is_host }` |
-| `POST /api/moderate` | `room_code, host_secret, action, identity?` | `mute`, `mute_all`, `stop_share`, `kick` (khusus host) |
-| `POST /api/end-room` | `room_code, host_secret` | `is_active = false` + `deleteRoom` di LiveKit |
-| `POST /api/livekit-webhook` | (dari LiveKit) | Mengisi `left_at` |
-| `cleanup-rooms` (terjadwal, tiap jam) | — | Auto-expire room |
+| `VITE_SUPABASE_URL` | Browser | Supabase project URL |
+| `VITE_SUPABASE_ANON_KEY` | Browser | Supabase publishable / anon key |
+| `SUPABASE_URL` | Functions | Supabase project URL, usually the same value as above |
+| `SUPABASE_SERVICE_ROLE_KEY` | Functions | **Required.** Supabase secret / service-role key |
+| `LIVEKIT_URL` | Functions | `wss://<project>.livekit.cloud`, or your self-hosted `wss://` URL |
+| `LIVEKIT_API_KEY` | Functions | LiveKit API key |
+| `LIVEKIT_API_SECRET` | Functions | LiveKit API secret |
 
-**Auto-expire:** room ditutup jika aktivitas terakhirnya (yang terbaru dari `created_at`, `scheduled_at`, `last_active_at`)
-lebih dari 24 jam lalu **dan** tidak ada peserta di LiveKit. Dicek oleh scheduled function dan juga saat ada yang mencoba join.
-`scheduled_at` dan `last_active_at` ikut dihitung agar room terjadwal dan tautan yang rutin dipakai tidak ikut kedaluwarsa.
+> [!WARNING]
+> Never add the `VITE_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET`. Vite bundles every `VITE_*` variable into the public JavaScript. `.env` is git-ignored and must never be committed.
 
-## Fitur
+---
 
-- Buat room instan (`xxx-yyyy-zzz`, tautan `/room/{code}`; `/{code}` juga diarahkan) & room terjadwal.
-- Pre-Join: preview kamera, meter level mic, pilihan mic/kamera/speaker, join dengan mic/kamera mati.
-- Grid adaptif 1–25 tile per halaman (6 di mobile, 12 di tablet). Pembicara aktif diberi bingkai dan dipromosikan ke halaman 1.
-- Simulcast 720p/360p/180p, VP8, Dynacast, adaptive stream. Indikator jaringan Baik/Sedang/Buruk.
-- `Ctrl/⌘+D` mic, `Ctrl/⌘+E` kamera.
-- Screen share 1080p@15fps (content hint `detail`) + audio tab/sistem. Stage view 80/20, full screen, pin.
-  Konfirmasi take-over (single presenter).
-- Chat (link clickable, unread badge, riwayat tersimpan), raise hand berurutan, floating emoji reactions.
-- Host: mute peserta / mute all, hentikan screen share, kick, akhiri meeting untuk semua.
-- Suara notifikasi (disintesis Web Audio API, tanpa file audio): peserta join, pesan chat masuk, peserta/diri sendiri keluar.
-  Bisa dimatikan lewat **More options → Notification sounds**.
+## Deploying to Netlify
 
-## Struktur
+1. Connect the repository to Netlify. The build settings are already in [`netlify.toml`](netlify.toml): `npm run build`, publishing `dist`, on Node 22.
+2. In **Site configuration → Environment variables**, add all seven variables from the table above.
+   - The `VITE_*` variables are needed at **build** time.
+   - The others are needed at **function runtime**.
+3. Deploy. The `cleanup-rooms` scheduled function is registered automatically and runs hourly.
+4. *(Recommended)* Register `https://<your-site>/api/livekit-webhook` as a webhook in LiveKit (Cloud: **Settings → Webhooks**). With it, chat is deleted about 20 seconds after the last person leaves, and participant `left_at` times are recorded. Without it, chat is still deleted, just later (see [Room and chat lifecycle](#room-and-chat-lifecycle)).
+
+---
+
+## How identity and host rights work
+
+KongKow has no user accounts. Identity lives in the browser's `localStorage`:
+
+| Key | Value |
+|---|---|
+| `kongkow_guest_id` | A random UUID v4. Used as the participant's LiveKit identity. |
+| `kongkow_display_name` | The last name used, at most 50 characters. Pre-filled on the home and pre-join screens. |
+| `kongkow_host_{room_code}` | The room's **host secret**: 32 random bytes as hex. Only present in the creator's browser. |
+
+**Creating a room:** the browser generates the host secret and stores it locally. It sends only `SHA-256(host_secret)` to the database.
+
+**Joining a room:** the browser sends its host secret, if it has one, to `/api/get-token`. The function hashes it and compares it with the stored hash in constant time. It issues a LiveKit token with `roomAdmin: true` and returns `is_host: true` only when the hashes match.
+
+**Host-only actions** (moderation, ending the call) are re-verified on the server with the same host secret on every request.
+
+> [!NOTE]
+> Host rights belong to the browser that created the room. Clearing site data, or opening the link in another browser or profile, joins you as a regular participant.
+
+---
+
+## Room and chat lifecycle
+
+### Room links
+
+- A link stays valid as long as the room is used **at least once a year**.
+- "Last used" is the most recent of `created_at`, `scheduled_at` and `last_active_at`. `last_active_at` is updated every time someone joins; opening the link without joining does not count. Scheduled rooms are therefore safe until a year after their scheduled time.
+- A room that has gone unused for **more than one year**, and is empty, is **deleted permanently**, together with its participant log and chat. This happens in the hourly cleanup, or when someone tries to join it. The link then shows "Room not found".
+- **End call for everyone** disconnects everyone and clears the chat, but does **not** close the room. The same link can be used again immediately.
+- The one-year limit is the `ROOM_TTL_MS` constant in [`netlify/lib/common.js`](netlify/lib/common.js).
+
+### Chat
+
+Chat history exists only for the current session. It is deleted when everyone has left, through whichever of these happens first:
+
+1. **The LiveKit webhook `room_finished`.** LiveKit closes an empty room about 20 seconds after the last participant leaves. This is immediate, but only if the webhook is configured.
+2. **The next join.** `/api/get-token` sees that the LiveKit room no longer exists and clears the old chat before admitting anyone.
+3. **The host ending the call for everyone.**
+4. **The hourly cleanup**, which removes chat for any room with no running LiveKit session.
+
+Refreshing the page doesn't clear the chat: LiveKit keeps an empty room open for about 20 seconds, so a reload does not count as everyone leaving.
+
+> [!NOTE]
+> These lifecycle rules intentionally replace the 24-hour auto-expiry described in the original product addendum (§5).
+
+---
+
+## Security model
+
+- **No direct table access from the browser.** The anon and authenticated roles have no `SELECT`, `UPDATE` or `DELETE` on any table. The browser reads data only through `SECURITY DEFINER` RPCs:
+  - `get_room(code)` never returns `host_secret_hash` and cannot be used to list rooms.
+  - `get_room_messages(code)` and `post_room_message(...)` handle chat history.
+- **Restricted inserts.** Anyone can create a room, but only specific columns are insertable. `is_active` and the timestamps always use their defaults.
+- **Hash-only secrets.** The database stores only `SHA-256(host_secret)`, which cannot be read with the anon key.
+- **Server-only privileged keys.** The service-role key and the LiveKit credentials exist only in Netlify Functions.
+- **Column grants.** In Postgres, `REVOKE SELECT (column)` has no effect while a table-level grant exists, and Supabase grants table-level access by default. The migration therefore revokes the table-level grants first, then re-grants specific columns.
+
+---
+
+## API reference
+
+All endpoints accept and return JSON. Errors are returned as `{ "error": "message" }` with a matching HTTP status.
+
+| Endpoint | Request body | Description |
+|---|---|---|
+| `POST /api/get-token` | `room_code`, `guest_id`, `display_name`, `host_secret?` | Validates the room and capacity, then issues a LiveKit JWT. Returns `{ token, url, identity, is_host }`. |
+| `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. |
+| `POST /api/end-room` | `room_code`, `host_secret` | Host only. Disconnects everyone and clears the chat. The room link stays valid. |
+| `POST /api/livekit-webhook` | *(sent by LiveKit)* | Records `left_at`. On `room_finished` it clears the chat. |
+| `cleanup-rooms` | *(scheduled, hourly)* | Clears chat of finished sessions and deletes rooms unused for more than one year. |
+
+---
+
+## Project structure
+
 ```
-netlify/functions/   get-token, moderate, end-room, livekit-webhook, cleanup-rooms
-netlify/lib/         helper bersama (Supabase admin, verifikasi host, LiveKit RoomService)
-supabase/migrations/ skema + RLS + RPC
-src/composables/     useGuest (identitas), useMeeting (LiveKit), useRoomRealtime (Supabase Realtime), useMicLevel
-src/components/      PreJoin, MeetingRoom, VideoGrid, StageView, ParticipantTile, ControlBar, Chat/Participants panel, …
-src/views/           HomeView, RoomView
+netlify/
+  functions/        get-token, moderate, end-room, livekit-webhook, cleanup-rooms
+  lib/common.js     Shared helpers: Supabase admin client, host verification, LiveKit RoomService, lifecycle rules
+supabase/
+  migrations/       Schema, row-level security, grants and RPCs
+src/
+  composables/      useGuest (identity), useMeeting (LiveKit), useRoomRealtime (Supabase Realtime), useMicLevel
+  components/       PreJoin, MeetingRoom, VideoGrid, StageView, ParticipantTile, ControlBar, ChatPanel, ParticipantsPanel, …
+  lib/              rooms API client, notification sounds, speaker paging, link detection, toasts
+  views/            HomeView, RoomView
+netlify.toml        Build, dev and SPA redirect configuration
 ```
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `Could not read room data` | The `service_role` role lacks table privileges. Run `002_grant_service_role.sql`. |
+| `LiveKit is misconfigured` / `invalid API key` | `LIVEKIT_URL`, `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET` is wrong or still a placeholder. |
+| `/api/*` returns 404 locally | You ran `npm run dev`. Use `npx netlify dev` instead. |
+| Netlify build fails on Node version | Make sure `NODE_VERSION = "22"` is set (it already is in `netlify.toml`). |
+| An old room link shows "This call has ended" | It was closed under the old 24-hour expiry rule. Run `003_permanent_links.sql`. |
+| No notification sounds | Browsers block audio until you interact with the page. Sounds start working after you click **Join now**. Also check **More options → Notification sounds**. |

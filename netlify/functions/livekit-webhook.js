@@ -1,10 +1,10 @@
 /**
  * POST /api/livekit-webhook  (opsional)
  * Daftarkan URL ini di LiveKit Cloud > Settings > Webhooks (atau `webhook.urls` pada livekit.yaml)
- * agar room_participants.left_at terisi.
+ * agar room_participants.left_at terisi dan chat langsung dihapus saat semua peserta keluar (room_finished).
  */
 import { WebhookReceiver } from 'livekit-server-sdk'
-import { handler, json, env, HttpError, supabaseAdmin } from '../lib/common.js'
+import { handler, json, env, HttpError, supabaseAdmin, clearRoomMessages } from '../lib/common.js'
 
 export default handler(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed')
@@ -24,6 +24,7 @@ export default handler(async (req) => {
   let q = admin.from('room_participants').update({ left_at: new Date().toISOString() }).eq('room_id', room.id).is('left_at', null)
   if (event.event === 'participant_left') q = q.eq('guest_id', event.participant?.identity || '')
   await q
+  if (event.event === 'room_finished') await clearRoomMessages(room.id)
   return json(200, { ok: true })
 })
 

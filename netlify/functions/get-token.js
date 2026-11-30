@@ -9,7 +9,8 @@
 import { AccessToken } from 'livekit-server-sdk'
 import {
   handler, readJson, json, env, HttpError, normalizeCode, GUEST_ID_RE, NAME_MAX,
-  getRoomPrivate, isHostSecretValid, isPastTtl, liveParticipantCount, deactivateRoom, supabaseAdmin,
+  getRoomPrivate, isHostSecretValid, liveParticipantCount, supabaseAdmin,
+  liveRoomExists, clearRoomMessages, isPastTtl, deleteRooms,
 } from '../lib/common.js'
 
 export default handler(async (req) => {
@@ -23,16 +24,18 @@ export default handler(async (req) => {
 
   const room = await getRoomPrivate(code)
   if (!room) throw new HttpError(404, 'Room not found')
-  if (!room.is_active) throw new HttpError(410, 'This call was ended by the host')
 
   const isHost = isHostSecretValid(room, body.host_secret)
   const count = await liveParticipantCount(code)
 
-  // Auto-expire: lewat TTL dan tidak ada peserta aktif → tutup.
+  // Tidak dipakai lebih dari 1 tahun → room dihapus permanen.
   if (count === 0 && isPastTtl(room)) {
-    await deactivateRoom(room.id)
-    throw new HttpError(410, 'This room has expired (inactive for more than 24 hours)')
+    await deleteRooms(room.id)
+    throw new HttpError(404, 'Room not found')
   }
+  // Semua peserta sudah keluar (sesi LiveKit selesai) → chat sesi sebelumnya dihapus.
+  // Cadangan untuk webhook room_finished, yang opsional.
+  if (count === 0 && !(await liveRoomExists(code))) await clearRoomMessages(room.id)
   if (!isHost && count >= room.max_participants) {
     throw new HttpError(403, `Room is full (max ${room.max_participants} participants)`)
   }

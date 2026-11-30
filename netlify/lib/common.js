@@ -6,7 +6,8 @@ export const ROOM_CODE_RE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/
 export const GUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/
 export const HOST_SECRET_RE = /^[0-9a-f]{64}$/
 export const NAME_MAX = 50
-export const ROOM_TTL_MS = 24 * 60 * 60 * 1000
+/** Room yang tidak dipakai lebih dari 1 tahun boleh dihapus. */
+export const ROOM_TTL_MS = 365 * 24 * 60 * 60 * 1000
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -93,15 +94,22 @@ export async function requireHost(body) {
 }
 
 /**
- * Auto-expire (Addendum §5): room kedaluwarsa jika aktivitas terakhirnya > 24 jam lalu.
- * Aktivitas = yang terbaru dari created_at, scheduled_at, last_active_at — sehingga room terjadwal
- * dan tautan yang rutin dipakai tidak ikut kedaluwarsa. Syarat "tanpa peserta aktif" dicek terpisah ke LiveKit.
+ * Aktivitas terakhir room = yang terbaru dari created_at, scheduled_at, last_active_at
+ * (last_active_at diperbarui setiap kali ada yang join).
  */
 export function isPastTtl(room, now = Date.now()) {
   const last = Math.max(
     ...[room.created_at, room.scheduled_at, room.last_active_at].filter(Boolean).map((t) => new Date(t).getTime()),
   )
   return now - last > ROOM_TTL_MS
+}
+
+/** Hapus room permanen; peserta & chat ikut terhapus (ON DELETE CASCADE). */
+export async function deleteRooms(roomIds) {
+  const ids = [].concat(roomIds).filter(Boolean)
+  if (!ids.length) return
+  const { error } = await supabaseAdmin().from('rooms').delete().in('id', ids)
+  if (error) throw new HttpError(500, 'Could not delete room')
 }
 
 /** LIVEKIT_URL berupa wss://… ; RoomService API memakai https://… */
@@ -126,7 +134,23 @@ export async function liveParticipantCount(code) {
   }
 }
 
-export async function deactivateRoom(roomId) {
-  const { error } = await supabaseAdmin().from('rooms').update({ is_active: false }).eq('id', roomId)
-  if (error) throw new HttpError(500, 'Could not close the room')
+/**
+ * Apakah sesi LiveKit untuk room ini masih berjalan? LiveKit menahan room ~20 detik
+ * (departure timeout) setelah peserta terakhir keluar, jadi F5 tidak dianggap "semua keluar".
+ */
+export async function liveRoomExists(code) {
+  try {
+    return (await roomService().listRooms([code])).length > 0
+  } catch (e) {
+    console.warn('listRooms:', e?.message)
+    return true // ragu → jangan hapus chat
+  }
+}
+
+/** Hapus seluruh chat room — dipanggil saat semua peserta sudah keluar / meeting diakhiri. */
+export async function clearRoomMessages(roomIds) {
+  const ids = [].concat(roomIds).filter(Boolean)
+  if (!ids.length) return
+  const { error } = await supabaseAdmin().from('room_messages').delete().in('room_id', ids)
+  if (error) console.warn('clear messages failed:', error.message)
 }

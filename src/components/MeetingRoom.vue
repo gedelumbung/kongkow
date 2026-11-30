@@ -333,7 +333,7 @@ onBeforeUnmount(() => {
     </Modal>
 
     <Modal v-if="confirmEnd" title="End the call for everyone?" dark @close="confirmEnd = false">
-      <p class="text-sm text-slate-300">Everyone will be removed and the room will be closed.</p>
+      <p class="text-sm text-slate-300">Everyone will be removed and the chat will be cleared. The room link stays valid and can be used again anytime.</p>
       <div class="mt-6 flex justify-end gap-2">
         <button class="btn text-slate-200 hover:bg-white/10" @click="confirmEnd = false">Cancel</button>
         <button class="btn bg-red-600 text-white hover:bg-red-500" @click="endForAll">End call</button>
