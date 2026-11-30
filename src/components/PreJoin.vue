@@ -4,6 +4,8 @@ import { Room, createLocalVideoTrack, createLocalAudioTrack, VideoPresets } from
 import { displayName, NAME_MAX } from '../composables/useGuest'
 import { useMicLevel } from '../composables/useMicLevel'
 import { unlockSounds } from '../lib/sounds'
+import { fetchPresence } from '../lib/rooms'
+import { initials } from '../lib/avatar'
 import Icon from './Icon.vue'
 import VideoTrack from './VideoTrack.vue'
 
@@ -151,6 +153,40 @@ function join() {
   emit('join', prefs)
 }
 
+// Siapa yang sudah ada di call (seperti Google Meet), diperbarui berkala.
+const presence = ref(null)
+let presenceTimer = null
+async function loadPresence() {
+  if (document.hidden) return
+  try {
+    presence.value = await fetchPresence(props.room.room_code)
+  } catch {
+    /* tidak kritis — sembunyikan saja */
+  }
+}
+onMounted(() => {
+  loadPresence()
+  presenceTimer = setInterval(loadPresence, 5000)
+  document.addEventListener('visibilitychange', loadPresence)
+})
+onBeforeUnmount(() => {
+  clearInterval(presenceTimer)
+  document.removeEventListener('visibilitychange', loadPresence)
+})
+
+const presenceText = computed(() => {
+  const p = presence.value
+  if (!p) return ''
+  if (!p.count) return 'No one else is here'
+  const names = p.participants.map((x) => x.name)
+  if (p.count === 1) return `${names[0]} is in this call`
+  if (p.count === 2) return `${names[0]} and ${names[1]} are in this call`
+  if (p.count === 3) return `${names[0]}, ${names[1]} and ${names[2]} are in this call`
+  const rest = p.count - 2
+  return `${names[0]}, ${names[1]} and ${rest} other${rest > 1 ? 's' : ''} are in this call`
+})
+const presenceFull = computed(() => presence.value?.full && !props.isHost)
+
 const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
 </script>
 
@@ -221,6 +257,30 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
       <p v-if="scheduled" class="mt-1 text-sm text-brand-700">{{ scheduled }}</p>
       <p v-if="room.description" class="mt-2 whitespace-pre-line text-sm text-slate-600">{{ room.description }}</p>
       <p class="mt-2 font-mono text-sm text-slate-400">{{ room.room_code }}</p>
+
+      <!-- Siapa yang sudah ada di call -->
+      <div v-if="presence" class="mt-4 flex flex-col items-center gap-2 lg:items-start" aria-live="polite">
+        <div v-if="presence.count" class="flex -space-x-2">
+          <span
+            v-for="(p, i) in presence.participants.slice(0, 4)"
+            :key="i"
+            class="relative flex size-9 items-center justify-center rounded-full text-xs font-medium text-white ring-2 ring-white"
+            :style="{ backgroundColor: p.color }"
+            :title="p.is_host ? `${p.name} (host)` : p.name"
+          >
+            {{ initials(p.name) }}
+            <span v-if="p.is_host" class="absolute -left-1 -top-1 flex size-4 items-center justify-center rounded-full bg-amber-400 text-amber-950 ring-2 ring-white">
+              <Icon name="crown" :size="9" />
+            </span>
+          </span>
+          <span
+            v-if="presence.count > 4"
+            class="flex size-9 items-center justify-center rounded-full bg-slate-200 text-xs font-medium text-slate-700 ring-2 ring-white"
+          >+{{ presence.count - 4 }}</span>
+        </div>
+        <p class="text-sm text-slate-600">{{ presenceText }}</p>
+        <p v-if="presenceFull" class="text-sm text-red-600">This call is full ({{ presence.max }} people). Try again later.</p>
+      </div>
 
       <p v-if="isHost" class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-sm text-amber-900">
         <Icon name="crown" :size="14" /> You are the host of this room

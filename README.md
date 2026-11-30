@@ -55,6 +55,7 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 - Camera preview and a live microphone level meter.
 - Pickers for microphone, camera and speaker.
 - Options to join with the mic muted or the camera off. Your name and device choices are remembered.
+- See who is already in the call ("Raka and Nadia are in this call"), with the host marked. The list refreshes every few seconds.
 
 **In the call**
 - Adaptive grid of 1–25 tiles per page: up to 6 on mobile and 12 on tablet. The active speaker is highlighted and moved to page 1.
@@ -268,6 +269,7 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 | Endpoint | Request body | Description |
 |---|---|---|
 | `POST /api/get-token` | `room_code`, `guest_id`, `display_name`, `host_secret?` | Validates the room and capacity, then issues a LiveKit JWT. Returns `{ token, url, identity, is_host }`. |
+| `POST /api/room-presence` | `room_code`, `guest_id?` | Who is already in the call, for the pre-join screen. Returns `{ count, max, full, participants: [{ name, color, is_host }] }` (up to 8 names, excluding the caller). Other participants' identities are never returned. |
 | `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. |
 | `POST /api/end-room` | `room_code`, `host_secret` | Host only. Disconnects everyone and clears the chat. The room link stays valid. |
 | `POST /api/livekit-webhook` | *(sent by LiveKit)* | Records `left_at`. On `room_finished` it clears the chat. |
@@ -279,7 +281,7 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 
 ```
 netlify/
-  functions/        get-token, moderate, end-room, livekit-webhook, cleanup-rooms
+  functions/        get-token, room-presence, moderate, end-room, livekit-webhook, cleanup-rooms
   lib/common.js     Shared helpers: Supabase admin client, host verification, LiveKit RoomService, lifecycle rules
 supabase/
   migrations/       Schema, row-level security, grants and RPCs

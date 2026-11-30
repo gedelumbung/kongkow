@@ -91,3 +91,6 @@ export const moderate = (code, action, identity) =>
   api('moderate', { room_code: code, host_secret: getHostSecret(code), action, identity })
 
 export const endRoom = (code) => api('end-room', { room_code: code, host_secret: getHostSecret(code) })
+
+/** Siapa saja yang sedang ada di call (untuk Pre-Join). */
+export const fetchPresence = (code) => api('room-presence', { room_code: code, guest_id: getGuestId() })
