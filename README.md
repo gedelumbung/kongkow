@@ -7,10 +7,13 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 - **Long-lived links.** A room link keeps working for as long as it is used at least once a year.
 - **Session-scoped chat.** Messages are kept while a call is running and are deleted once everyone has left.
 
+![KongKow meeting grid](landing/assets/screenshots/meeting.png)
+
 ---
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
@@ -22,6 +25,22 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
+
+---
+
+## Screenshots
+
+| Home | Pre-join |
+|---|---|
+| ![Home page with the create-room form](landing/assets/screenshots/home.png) | ![Pre-join screen with camera preview and device pickers](landing/assets/screenshots/prejoin.png) |
+| **Screen sharing (stage view)** | **Participants panel and host controls** |
+| ![A participant presenting slides in stage view](landing/assets/screenshots/screen-share.png) | ![People panel with mute all and per-participant controls](landing/assets/screenshots/participants.png) |
+
+<p align="center">
+  <img src="landing/assets/screenshots/mobile.png" alt="KongKow on a phone during a screen share" width="280">
+</p>
+
+<sub>The people in these screenshots are illustrated stand-ins fed into Chrome's fake camera; the app UI is captured as-is.</sub>
 
 ---
 
@@ -171,6 +190,16 @@ npx netlify dev        # http://localhost:8888 (Vite + Functions under /api/*)
 3. Deploy. The `cleanup-rooms` scheduled function is registered automatically and runs hourly.
 4. *(Recommended)* Register `https://<your-site>/api/livekit-webhook` as a webhook in LiveKit (Cloud: **Settings → Webhooks**). With it, chat is deleted about 20 seconds after the last person leaves, and participant `left_at` times are recorded. Without it, chat is still deleted, just later (see [Room and chat lifecycle](#room-and-chat-lifecycle)).
 
+### Landing page (optional)
+
+[`landing/`](landing/) is a static marketing site with no build step. Deploy it as a **separate** Netlify site from the same repository:
+
+1. **Add new site → Import an existing project**, and pick this repository again.
+2. Set **Base directory** to `landing`. [`landing/netlify.toml`](landing/netlify.toml) sets the rest (publish `.`, no build command).
+3. Make sure the "Start a meeting" links in [`landing/index.html`](landing/index.html) point at your app's URL.
+
+The screenshots in `landing/assets/screenshots/` are used by both the landing page and this README.
+
 ---
 
 ## How identity and host rights work
@@ -259,6 +288,7 @@ src/
   components/       PreJoin, MeetingRoom, VideoGrid, StageView, ParticipantTile, ControlBar, ChatPanel, ParticipantsPanel, …
   lib/              rooms API client, notification sounds, speaker paging, link detection, toasts
   views/            HomeView, RoomView
+landing/            Static marketing site (deployed as a separate Netlify site) and README screenshots
 netlify.toml        Build, dev and SPA redirect configuration
 ```
 

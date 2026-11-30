@@ -1,0 +1,10 @@
+# Landing page — deploy as a separate Netlify site with "Base directory" = landing.
+# Plain static files, no build step.
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

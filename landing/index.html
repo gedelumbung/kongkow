@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KongKow — Free video meetings, no sign-up</title>
+  <meta name="description" content="Browser-based video meetings with no sign-up, no login and no install. Up to 25 people with cameras on, screen sharing, chat and host controls. Open source." />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="KongKow — Free video meetings, no sign-up" />
+  <meta property="og:description" content="Enter your name, create a room, share the link. Up to 25 people, screen sharing, chat. Open source." />
+  <meta property="og:image" content="assets/screenshots/meeting.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <style>
+    :root {
+      --brand-50: #f0fdfa; --brand-100: #ccfbf1; --brand-400: #2dd4bf; --brand-500: #14b8a6;
+      --brand-600: #0d9488; --brand-700: #0f766e; --brand-800: #115e59;
+      --ink: #0b1220; --text: #0f172a; --muted: #475569; --subtle: #64748b;
+      --line: #e2e8f0; --bg: #ffffff; --bg-soft: #f8fafc; --card: #ffffff;
+      --radius: 16px;
+      --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: var(--font); color: var(--text); background: var(--bg); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    img { max-width: 100%; height: auto; display: block; }
+    a { color: inherit; text-decoration: none; }
+    .wrap { width: 100%; max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--brand-800); background: var(--brand-100); padding: 6px 12px; border-radius: 999px; }
+    h1, h2, h3 { line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
+    h2 { font-size: clamp(28px, 4vw, 40px); }
+    .lead { font-size: clamp(17px, 2vw, 20px); color: var(--muted); }
+    section { padding: 88px 0; }
+    .section-head { max-width: 640px; margin: 0 auto 48px; text-align: center; }
+    .section-head p { color: var(--muted); margin: 12px 0 0; font-size: 18px; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 16px; padding: 13px 22px; border-radius: 999px; transition: background .15s, transform .15s, box-shadow .15s; white-space: nowrap; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: var(--brand-700); color: #fff; box-shadow: 0 6px 20px -6px rgb(15 118 110 / .6); }
+    .btn-primary:hover { background: var(--brand-800); }
+    .btn-outline { border: 1px solid var(--line); background: #fff; color: var(--text); }
+    .btn-outline:hover { border-color: #cbd5e1; background: var(--bg-soft); }
+    .btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    /* Nav */
+    .nav { position: sticky; top: 0; z-index: 20; background: rgb(255 255 255 / .85); backdrop-filter: saturate(180%) blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s; }
+    .nav.scrolled { border-bottom-color: var(--line); }
+    .nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; }
+    .logo img { width: 32px; height: 32px; }
+    .nav-links { display: flex; align-items: center; gap: 28px; font-size: 15px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta { display: flex; align-items: center; gap: 10px; }
+    .nav-cta .btn { padding: 9px 16px; font-size: 14px; }
+    .gh-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px; color: var(--text); }
+    .gh-icon-btn:hover { background: var(--bg-soft); }
+    .gh-icon-btn svg { width: 22px; height: 22px; }
+    @media (max-width: 860px) { .nav-links { display: none; } }
+
+    /* Hero */
+    .hero { padding: 72px 0 40px; position: relative; overflow: hidden; }
+    .hero::before { content: ""; position: absolute; inset: -200px -10% auto; height: 640px; background: radial-gradient(50% 60% at 50% 30%, var(--brand-100), transparent 70%); z-index: -1; }
+    .hero-text { text-align: center; max-width: 780px; margin: 0 auto; }
+    .hero h1 { font-size: clamp(40px, 7vw, 72px); font-weight: 800; margin: 20px 0 18px; }
+    .hero h1 span { color: var(--brand-700); }
+    .hero-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px; }
+    .hero-points { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin-top: 24px; font-size: 14px; color: var(--subtle); list-style: none; padding: 0; }
+    .hero-points li { display: flex; align-items: center; gap: 6px; }
+    .hero-points svg { width: 16px; height: 16px; color: var(--brand-600); }
+
+    .browser { margin: 56px auto 0; max-width: 1040px; border-radius: 14px; background: #1e293b; box-shadow: 0 40px 80px -30px rgb(11 18 32 / .45), 0 0 0 1px rgb(15 23 42 / .08); overflow: hidden; }
+    .browser-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #f1f5f9; border-bottom: 1px solid var(--line); }
+    .browser-bar i { width: 11px; height: 11px; border-radius: 50%; background: #f87171; }
+    .browser-bar i:nth-child(2) { background: #fbbf24; } .browser-bar i:nth-child(3) { background: #34d399; }
+    .browser-bar span { margin-left: 12px; flex: 1; max-width: 360px; font: 12px var(--mono); color: var(--subtle); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Steps */
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; counter-reset: step; }
+    .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; position: relative; }
+    .step::before { counter-increment: step; content: counter(step); display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: var(--brand-700); color: #fff; font-weight: 700; margin-bottom: 18px; }
+    .step h3 { font-size: 19px; margin-bottom: 6px; }
+    .step p { margin: 0; color: var(--muted); }
+    .step code { font: 13px var(--mono); background: var(--bg-soft); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+    @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+
+    /* Features */
+    .bg-soft { background: var(--bg-soft); }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .feature { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+    .feature .ic { width: 44px; height: 44px; border-radius: 12px; background: var(--brand-50); color: var(--brand-700); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+    .feature .ic svg { width: 22px; height: 22px; }
+    .feature h3 { font-size: 18px; margin-bottom: 6px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+    @media (max-width: 960px) { .features { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 620px) { .features { grid-template-columns: 1fr; } }
+
+    /* Showcase rows */
+    .showcase { display: grid; grid-template-columns: 1.35fr 1fr; gap: 56px; align-items: center; }
+    .showcase + .showcase { margin-top: 96px; }
+    .showcase.flip { grid-template-columns: 1fr 1.35fr; }
+    .showcase.flip .shot { order: 2; }
+    .shot { border-radius: 14px; overflow: hidden; box-shadow: 0 30px 60px -30px rgb(11 18 32 / .4), 0 0 0 1px rgb(15 23 42 / .08); }
+    .showcase h3 { font-size: clamp(24px, 3vw, 32px); margin: 14px 0 12px; }
+    .showcase p { color: var(--muted); margin: 0 0 16px; font-size: 17px; }
+    .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    .checks li { display: flex; gap: 10px; align-items: flex-start; color: var(--text); }
+    .checks svg { width: 20px; height: 20px; color: var(--brand-600); flex-shrink: 0; margin-top: 2px; }
+    .phone { max-width: 300px; margin: 0 auto; border-radius: 36px; padding: 10px; background: var(--ink); box-shadow: 0 30px 60px -30px rgb(11 18 32 / .6); }
+    .phone img { border-radius: 28px; }
+    @media (max-width: 860px) {
+      .showcase, .showcase.flip { grid-template-columns: 1fr; gap: 28px; }
+      .showcase.flip .shot { order: 0; }
+    }
+
+    /* Privacy band */
+    .band { background: var(--ink); color: #e2e8f0; }
+    .band h2 { color: #fff; }
+    .band .section-head p { color: #94a3b8; }
+    .privacy { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .privacy div { border: 1px solid rgb(255 255 255 / .1); background: rgb(255 255 255 / .03); border-radius: var(--radius); padding: 26px; }
+    .privacy h3 { color: #fff; font-size: 18px; margin-bottom: 8px; }
+    .privacy p { margin: 0; color: #94a3b8; font-size: 15px; }
+    .privacy b { color: var(--brand-400); font-weight: 600; }
+    @media (max-width: 860px) { .privacy { grid-template-columns: 1fr; } }
+
+    /* Open source */
+    .oss { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+    .stack { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 28px; }
+    .stack span { font-size: 14px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); }
+    .code { background: var(--ink); color: #cbd5e1; border-radius: var(--radius); padding: 24px; font: 14px/1.8 var(--mono); overflow-x: auto; box-shadow: 0 30px 60px -30px rgb(11 18 32 / .5); }
+    .code .c { color: #64748b; } .code .p { color: var(--brand-400); }
+    @media (max-width: 860px) { .oss { grid-template-columns: 1fr; } }
+
+    /* FAQ */
+    .faq { max-width: 760px; margin: 0 auto; }
+    .faq details { border-bottom: 1px solid var(--line); padding: 4px 0; }
+    .faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; font-weight: 600; font-size: 17px; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after { content: "+"; font-size: 24px; font-weight: 400; color: var(--subtle); transition: transform .2s; }
+    .faq details[open] summary::after { transform: rotate(45deg); }
+    .faq details p { margin: 0 0 18px; color: var(--muted); }
+
+    /* CTA + footer */
+    .cta { text-align: center; padding: 96px 0; background: linear-gradient(180deg, var(--bg), var(--brand-50)); }
+    .cta .hero-ctas { margin-top: 28px; }
+    footer { border-top: 1px solid var(--line); padding: 32px 0; font-size: 14px; color: var(--subtle); }
+    footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    footer nav { display: flex; gap: 20px; }
+    footer a:hover { color: var(--text); }
+    kbd { font: 12px var(--mono); background: var(--bg-soft); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--text); }
+
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn:hover { transform: none; } }
+  </style>
+</head>
+<body>
+  <!-- ───────── Nav ───────── -->
+  <header class="nav" id="nav">
+    <div class="wrap">
+      <a href="#" class="logo"><img src="assets/favicon.svg" alt="" /> KongKow</a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="gh-icon-btn" href="https://github.com/gedelumbung/kongkow" target="_blank" rel="noopener" aria-label="KongKow on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+        </a>
+        <a class="btn btn-primary" href="https://yuk-kongkow.netlify.app/">Start a meeting</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ───────── Hero ───────── -->
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-text">
+          <span class="eyebrow">Free &amp; open source</span>
+          <h1>Video meetings, <span>instantly.</span></h1>
+          <p class="lead">No sign-up, no login, no install. Enter your name, create a room and share the link. Up to 25 people with their cameras on, right in the browser.</p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary" href="https://yuk-kongkow.netlify.app/">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+              Start a free meeting
+            </a>
+            <a class="btn btn-outline" href="https://github.com/gedelumbung/kongkow" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+              View on GitHub
+            </a>
+          </div>
+          <ul class="hero-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>No account needed</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Up to 25 participants</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Works on desktop &amp; mobile</li>
+          </ul>
+        </div>
+
+        <div class="browser">
+          <div class="browser-bar" aria-hidden="true"><i></i><i></i><i></i><span>kongkow / room / weekly-sync</span></div>
+          <img src="assets/screenshots/meeting.png" width="1280" height="800" alt="A KongKow meeting with seven participants in an adaptive video grid" />
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── How it works ───────── -->
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">How it works</span>
+          <h2 style="margin-top:14px">From zero to meeting in three steps</h2>
+          <p>There's nothing to download and no form to fill in. If you can open a link, you can join.</p>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <h3>Enter your name</h3>
+            <p>That's your whole profile. KongKow remembers it in your browser for next time.</p>
+          </div>
+          <div class="step">
+            <h3>Create a room</h3>
+            <p>Start one now or schedule it for later. You get a short code like <code>abc-defg-hij</code>.</p>
+          </div>
+          <div class="step">
+            <h3>Share the link</h3>
+            <p>Anyone with the link can check their camera and mic, then join with one click.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── Showcase ───────── -->
+    <section class="bg-soft">
+      <div class="wrap">
+        <div class="showcase">
+          <div class="shot"><img src="assets/screenshots/screen-share.png" width="1280" height="800" loading="lazy" alt="Stage view: a participant presenting slides with the other cameras in a side strip" /></div>
+          <div>
+            <span class="eyebrow">Screen sharing</span>
+            <h3>Present without the fuss</h3>
+            <p>Share your whole screen, a window or a browser tab. Everyone else moves to a side strip so your content gets the stage.</p>
+            <ul class="checks">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Crisp 1080p, tuned for text and slides</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Share tab or system audio along with it</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>One presenter at a time, with a polite take-over prompt</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="showcase flip">
+          <div class="shot"><img src="assets/screenshots/participants.png" width="1280" height="800" loading="lazy" alt="People panel with Mute all and per-participant host controls" /></div>
+          <div>
+            <span class="eyebrow">Host controls</span>
+            <h3>Stay in charge of your room</h3>
+            <p>Whoever creates the room is the host. No account is involved: host rights are tied to the creator's browser with a secret key.</p>
+            <ul class="checks">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Mute one person or everyone at once</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Stop a screen share or remove a participant</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>End the call for everyone, then reuse the same link</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="showcase">
+          <div class="shot"><img src="assets/screenshots/prejoin.png" width="1280" height="800" loading="lazy" alt="Pre-join screen with camera preview, mic level meter and device pickers" /></div>
+          <div>
+            <span class="eyebrow">Pre-join check</span>
+            <h3>Look and sound right before you walk in</h3>
+            <p>Preview your camera, watch your mic level move, and choose your microphone, speaker and camera before anyone sees you.</p>
+            <ul class="checks">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Join muted or with your camera off</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Your device choices are remembered</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Refresh mid-call and you're straight back in</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="showcase flip">
+          <div class="shot" style="box-shadow:none;overflow:visible"><div class="phone"><img src="assets/screenshots/mobile.png" width="390" height="844" loading="lazy" alt="KongKow on a phone, showing a screen share with participant cameras below" /></div></div>
+          <div>
+            <span class="eyebrow">Any device</span>
+            <h3>Join from your phone, no app required</h3>
+            <p>KongKow runs in any modern browser on desktop, tablet or phone. The layout adapts to the screen, and the video quality adapts to the connection.</p>
+            <ul class="checks">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Nothing to install, just open the link</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Video quality drops gracefully on weak networks</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>A network indicator on every tile</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── Features ───────── -->
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Features</span>
+          <h2 style="margin-top:14px">Everything a good meeting needs</h2>
+          <p>And nothing that gets between you and the people you're meeting.</p>
+        </div>
+        <div class="features">
+          <div class="feature">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
+            <h3>Adaptive grid, up to 25</h3>
+            <p>The grid resizes as people join, and whoever is speaking is highlighted and kept on the first page.</p>
+          </div>
+          <div class="feature">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></div>
+            <h3>Chat with clickable links</h3>
+            <p>Drop notes and links during the call, with an unread badge when the panel is closed.</p>
+          </div>
+          <div class="feature">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></div>
+            <h3>Raise hand &amp; reactions</h3>
+            <p>Raised hands are queued in order, and emoji reactions float across the screen.</p>
+          </div>
+          <div class="feature">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></div>
+            <h3>Schedule ahead</h3>
+            <p>Give a room a title, description and start time, then share the link before the day.</p>
+          </div>
+          <div class="feature">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></div>
+            <h3>Gentle notification sounds</h3>
+            <p>A soft chime when someone joins, sends a message or leaves. You can turn it off.</p>
+          </div>
+          <div class="feature">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></div>
+            <h3>Keyboard shortcuts</h3>
+            <p><kbd>Ctrl/⌘ + D</kbd> toggles your mic and <kbd>Ctrl/⌘ + E</kbd> toggles your camera.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── Privacy ───────── -->
+    <section class="band" id="privacy">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">Privacy by design</span>
+          <h2 style="margin-top:14px">We can't leak an account you never made</h2>
+          <p>KongKow is built to keep as little about you as possible.</p>
+        </div>
+        <div class="privacy">
+          <div>
+            <h3>No accounts, no emails</h3>
+            <p>Your identity is a random ID stored in <b>your</b> browser. There's no password to steal and no profile to sell.</p>
+          </div>
+          <div>
+            <h3>Chat disappears after the call</h3>
+            <p>Messages exist only while the meeting runs. Once <b>everyone has left</b>, the chat is deleted.</p>
+          </div>
+          <div>
+            <h3>Rooms clean up after themselves</h3>
+            <p>Links keep working as long as you use them. A room untouched for <b>a year</b> is deleted for good.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── Open source ───────── -->
+    <section>
+      <div class="wrap oss">
+        <div>
+          <span class="eyebrow">Open source</span>
+          <h2 style="margin-top:14px">Read the code. Run your own.</h2>
+          <p class="lead" style="margin-top:14px">KongKow is fully open source. Fork it, change it, or host a private copy for your team. Every service it uses has a free tier.</p>
+          <div class="stack" aria-label="Tech stack">
+            <span>Vue 3</span><span>Vite</span><span>Tailwind CSS</span><span>LiveKit</span><span>Supabase</span><span>Netlify Functions</span>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/gedelumbung/kongkow" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+            gedelumbung/kongkow
+          </a>
+        </div>
+        <pre class="code" aria-label="Run KongKow locally"><span class="c"># Run your own KongKow</span>
+<span class="p">$</span> git clone https://github.com/gedelumbung/kongkow.git
+<span class="p">$</span> cd kongkow &amp;&amp; npm install
+<span class="p">$</span> cp .env.example .env   <span class="c"># Supabase + LiveKit keys</span>
+<span class="p">$</span> npx netlify dev
+
+<span class="c"># → http://localhost:8888</span></pre>
+      </div>
+    </section>
+
+    <!-- ───────── FAQ ───────── -->
+    <section class="bg-soft" id="faq">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow">FAQ</span>
+          <h2 style="margin-top:14px">Questions, answered</h2>
+        </div>
+        <div class="faq">
+          <details>
+            <summary>Is KongKow really free?</summary>
+            <p>Yes. There's no paid plan and no sign-up. The project is open source, so you can also host your own copy on the free tiers of Netlify, Supabase and LiveKit.</p>
+          </details>
+          <details>
+            <summary>Do participants need an account or an app?</summary>
+            <p>No. Anyone with the link joins from their browser after typing a name, on desktop or mobile.</p>
+          </details>
+          <details>
+            <summary>How many people can join a call?</summary>
+            <p>Up to 25 participants per room, all with cameras on, plus one screen share at a time.</p>
+          </details>
+          <details>
+            <summary>How long does a room link last?</summary>
+            <p>As long as it's used at least once a year. Ending a call doesn't close the room, so a recurring meeting can keep the same link. A room that sits unused for over a year is deleted.</p>
+          </details>
+          <details>
+            <summary>Is the chat saved?</summary>
+            <p>Only during the meeting. Once everyone has left, the chat history for that room is deleted.</p>
+          </details>
+          <details>
+            <summary>How does the host stay the host without an account?</summary>
+            <p>When you create a room, your browser generates a secret key and keeps it locally. The server only stores a fingerprint (hash) of it. Opening the room from the same browser makes you the host again, even after a refresh.</p>
+          </details>
+          <details>
+            <summary>Can I host KongKow myself?</summary>
+            <p>Yes. Clone the <a href="https://github.com/gedelumbung/kongkow" target="_blank" rel="noopener" style="color:var(--brand-700);text-decoration:underline">GitHub repository</a> and follow the README. You'll need a Supabase project, a LiveKit server (Cloud or self-hosted) and a Netlify site.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── Final CTA ───────── -->
+    <section class="cta">
+      <div class="wrap">
+        <h2>Your next meeting is one link away</h2>
+        <p class="lead" style="margin-top:12px">No sign-up. No install. Just talk.</p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="https://yuk-kongkow.netlify.app/">Start a free meeting</a>
+          <a class="btn btn-outline" href="https://github.com/gedelumbung/kongkow" target="_blank" rel="noopener">Star on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="#" class="logo" style="font-size:16px"><img src="assets/favicon.svg" alt="" style="width:24px;height:24px" /> KongKow</a>
+      <span>Made with <kbd>Ctrl+C</kbd>, <kbd>Ctrl+V</kbd>, and aggressive prompting.</span>
+      <nav aria-label="Footer">
+        <a href="https://yuk-kongkow.netlify.app/">Open app</a>
+        <a href="https://github.com/gedelumbung/kongkow" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    // Add a border under the sticky nav once the page scrolls.
+    const nav = document.getElementById('nav')
+    const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 8)
+    addEventListener('scroll', onScroll, { passive: true }); onScroll()
+  </script>
+</body>
+</html>
