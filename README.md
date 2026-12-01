@@ -171,6 +171,7 @@ npx netlify dev        # http://localhost:8888 (Vite + Functions under /api/*)
 |---|---|---|
 | `VITE_SUPABASE_URL` | Browser | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Browser | Supabase publishable / anon key |
+| `VITE_ENABLE_GOOGLE_LOGIN` | Browser | Optional. `true` shows **Sign in with Google**. See [Optional Google sign-in](#optional-google-sign-in). |
 | `SUPABASE_URL` | Functions | Supabase project URL, usually the same value as above |
 | `SUPABASE_SERVICE_ROLE_KEY` | Functions | **Required.** Supabase secret / service-role key |
 | `LIVEKIT_URL` | Functions | `wss://<project>.livekit.cloud`, or your self-hosted `wss://` URL |
@@ -205,7 +206,7 @@ The screenshots in `landing/assets/screenshots/` are used by both the landing pa
 
 ## How identity and host rights work
 
-KongKow has no user accounts. Identity lives in the browser's `localStorage`:
+KongKow does not require an account. Identity lives in the browser's `localStorage`:
 
 | Key | Value |
 |---|---|
@@ -221,6 +222,17 @@ KongKow has no user accounts. Identity lives in the browser's `localStorage`:
 
 > [!NOTE]
 > Host rights belong to the browser that created the room. Clearing site data, or opening the link in another browser or profile, joins you as a regular participant.
+
+### Optional Google sign-in
+
+People can still join as guests by typing a name. Signing in with Google only fills in the display name from the Google account, on any device, so there is nothing to type. Signing in does not change the LiveKit identity (still `kongkow_guest_id`) or host rights.
+
+To enable it:
+
+1. In Google Cloud Console, create an **OAuth client ID** (type *Web application*). Add `https://<project>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+2. In Supabase, go to **Authentication → Sign In / Providers → Google**, enable it and paste the client ID and secret.
+3. In Supabase, go to **Authentication → URL Configuration**. Set the **Site URL** to your site and add `https://your-site/**` (and `http://localhost:8888/**` for local development) to **Redirect URLs**.
+4. Set `VITE_ENABLE_GOOGLE_LOGIN=true` and rebuild.
 
 ---
 

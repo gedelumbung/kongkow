@@ -8,6 +8,8 @@ import { fetchPresence } from '../lib/rooms'
 import { initials } from '../lib/avatar'
 import Icon from './Icon.vue'
 import VideoTrack from './VideoTrack.vue'
+import AccountButton from './AccountButton.vue'
+import { user, googleLoginEnabled } from '../composables/useAuth'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -291,6 +293,16 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
           <span class="mb-1 block text-sm font-medium text-slate-700">Display name</span>
           <input v-model="name" class="input" :maxlength="NAME_MAX" placeholder="Your name" required autofocus />
         </label>
+        <div v-if="googleLoginEnabled" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-slate-500 lg:justify-start">
+          <template v-if="!user">
+            <span>Or skip typing your name next time:</span>
+            <AccountButton compact />
+          </template>
+          <template v-else>
+            <span>Signed in as</span>
+            <AccountButton />
+          </template>
+        </div>
         <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-slate-600 lg:justify-start">
           <label class="flex items-center gap-2">
             <input type="checkbox" class="accent-brand-700" :checked="!micOn" @change="toggleMic" /> Join with mic muted

@@ -8,6 +8,7 @@ import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import AppFooter from '../components/AppFooter.vue'
 import HeroIllustration from '../components/HeroIllustration.vue'
+import AccountButton from '../components/AccountButton.vue'
 
 const router = useRouter()
 
@@ -108,7 +109,10 @@ function forget(r) {
       <RouterLink to="/" class="flex items-center gap-2 text-lg font-semibold text-slate-900">
         <img src="/favicon.svg" alt="" class="size-8" /> KongKow
       </RouterLink>
-      <span class="hidden text-sm text-slate-600 md:inline">{{ fmtClock }}</span>
+      <div class="flex items-center gap-4">
+        <span class="hidden text-sm text-slate-600 md:inline">{{ fmtClock }}</span>
+        <AccountButton />
+      </div>
     </header>
 
     <main class="mx-auto grid w-full max-w-6xl flex-1 content-start gap-12 px-4 pb-16 pt-8 sm:px-8 lg:grid-cols-2 lg:pt-16">
@@ -117,7 +121,7 @@ function forget(r) {
           Video meetings, instantly.
         </h1>
         <p class="mt-4 max-w-lg text-lg text-slate-600">
-          No sign-up, no login, no installs. Enter your name, create a room, share the link — up to 25 people.
+          No sign-up required, no installs. Enter your name — or sign in with Google so you never have to — create a room, share the link. Up to 25 people.
         </p>
 
         <form class="mt-8 max-w-md space-y-3" @submit.prevent="create">
