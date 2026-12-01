@@ -3,6 +3,7 @@ import { ref, computed, provide, watch, onMounted, onBeforeUnmount } from 'vue'
 import { DisconnectReason } from 'livekit-client'
 import { useMeeting } from '../composables/useMeeting'
 import { useRoomRealtime } from '../composables/useRoomRealtime'
+import { usePictureInPicture } from '../composables/usePictureInPicture'
 import { moderate as moderateApi, endRoom, inviteLink } from '../lib/rooms'
 import { isUnloading } from '../composables/useGuest'
 import { toast } from '../lib/toast'
@@ -16,6 +17,7 @@ import ChatPanel from './ChatPanel.vue'
 import ParticipantsPanel from './ParticipantsPanel.vue'
 import ReactionsLayer from './ReactionsLayer.vue'
 import SettingsModal from './SettingsModal.vue'
+import PipView from './PipView.vue'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -46,6 +48,33 @@ const rt = useRoomRealtime({
     }
     if (payload.type === 'lower-hand' && payload.from !== props.session.identity) toast('The host lowered your hand')
   },
+})
+
+// ---- Picture-in-Picture saat presenting ----
+const pip = usePictureInPicture()
+async function openPip() {
+  try {
+    await pip.open()
+  } catch {
+    // Butuh gesture pengguna; kalau ditolak, pengguna bisa membukanya lewat tombol.
+  }
+}
+function backToCall() {
+  window.focus()
+  pip.close()
+}
+// Auto picture-in-picture (Chrome): browser membuka PiP sendiri saat pengguna pindah tab.
+function setAutoPip(enabled) {
+  try {
+    navigator.mediaSession?.setActionHandler('enterpictureinpicture', enabled ? openPip : null)
+  } catch {
+    // Action belum didukung browser ini
+  }
+}
+watch(meeting.sharing, (on) => {
+  if (!pip.supported) return
+  setAutoPip(on)
+  if (!on) pip.close()
 })
 
 const panel = ref(null) // 'chat' | 'people' | null
@@ -143,6 +172,7 @@ async function startShare(takeoverFrom = null) {
     await meeting.startScreenShare()
     if (takeoverFrom) rt.sendControl({ type: 'stop-share-request', target: takeoverFrom.identity })
     pinned.value = null
+    openPip()
   } catch (e) {
     if (!['NotAllowedError', 'AbortError'].includes(e?.name)) toast('Could not share your screen', { type: 'error' })
   }
@@ -224,6 +254,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  setAutoPip(false)
+  pip.close()
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('pointerdown', removeUnlock)
   window.removeEventListener('keydown', removeUnlock)
@@ -244,6 +276,20 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="flex items-center gap-2 text-xs">
+        <!-- Indikator untuk diri sendiri: tetap terlihat walau stage menampilkan pin/peserta lain -->
+        <div
+          v-if="meeting.sharing.value"
+          class="flex items-center gap-2 rounded-full bg-red-600/20 py-1 pl-3 pr-1 text-red-200 ring-1 ring-red-500/40"
+          role="status"
+        >
+          <span class="relative flex size-2">
+            <span class="absolute inline-flex size-full animate-ping rounded-full bg-red-400 opacity-75" />
+            <span class="relative inline-flex size-2 rounded-full bg-red-500" />
+          </span>
+          <Icon name="screen" :size="14" class="shrink-0" />
+          <span class="whitespace-nowrap font-medium">You're presenting</span>
+          <button class="rounded-full bg-red-600 px-2.5 py-0.5 font-medium text-white hover:bg-red-500" @click="meeting.stopScreenShare()">Stop</button>
+        </div>
         <span v-if="meeting.state.value === 'reconnecting'" class="rounded-full bg-amber-500/20 px-3 py-1 text-amber-300">Reconnecting…</span>
         <span v-if="meeting.state.value === 'connecting'" class="rounded-full bg-white/10 px-3 py-1 text-slate-300">Connecting…</span>
         <button class="rounded-full p-2 text-slate-300 hover:bg-white/10 sm:hidden" title="Copy link" @click="copyLink"><Icon name="link" :size="18" /></button>
@@ -267,7 +313,11 @@ onBeforeUnmount(() => {
           :main="stageItem"
           :participants="meeting.participants.value"
           :extra-screens="extraScreens"
+          :pip-open="!!pip.pipWindow.value"
+          :pip-supported="pip.supported"
           @stop-share="meeting.stopScreenShare()"
+          @open-pip="openPip"
+          @close-pip="pip.close()"
         />
         <VideoGrid v-else :participants="meeting.participants.value" />
         <ReactionsLayer :reactions="rt.reactions.value" />
@@ -319,6 +369,18 @@ onBeforeUnmount(() => {
       @leave="leave"
       @end-all="confirmEnd = true"
     />
+
+    <Teleport v-if="pip.pipWindow.value" :to="pip.pipWindow.value.document.body">
+      <PipView
+        :participants="meeting.participants.value"
+        :mic-on="meeting.micOn.value"
+        :cam-on="meeting.camOn.value"
+        @toggle-mic="toggleMic"
+        @toggle-cam="toggleCam"
+        @stop-share="meeting.stopScreenShare()"
+        @back="backToCall"
+      />
+    </Teleport>
 
     <SettingsModal v-if="settingsOpen && meeting.room.value" :room="meeting.room.value" :switch-device="meeting.switchDevice" @close="settingsOpen = false" />
 

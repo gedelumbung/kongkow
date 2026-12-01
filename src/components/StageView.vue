@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, inject, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
 import ParticipantTile from './ParticipantTile.vue'
 import Icon from './Icon.vue'
 
@@ -11,8 +11,10 @@ const props = defineProps({
   main: { type: Object, required: true }, // { kind: 'screen'|'camera', participant }
   participants: { type: Array, required: true },
   extraScreens: { type: Array, default: () => [] }, // screen share lain selain main
+  pipOpen: Boolean,
+  pipSupported: Boolean,
 })
-const emit = defineEmits(['stop-share'])
+const emit = defineEmits(['stop-share', 'open-pip', 'close-pip'])
 const ctx = inject('meeting')
 
 const stageEl = ref(null)
@@ -43,6 +45,11 @@ const presenterName = computed(() => {
   return props.main.participant.name || props.main.participant.identity
 })
 const localPresenting = computed(() => props.main.kind === 'screen' && props.main.participant.isLocal)
+// Preview layar sendiri disamarkan dulu (hindari efek cermin tak berujung), kecuali diminta.
+const showOwnScreen = ref(false)
+watch(localPresenting, (v) => {
+  if (!v) showOwnScreen.value = false
+})
 const isPinned = computed(() => !!ctx.pinned.value)
 </script>
 
@@ -50,17 +57,46 @@ const isPinned = computed(() => !!ctx.pinned.value)
   <div class="flex h-full w-full flex-col gap-2 lg:flex-row">
     <!-- Stage (80%) -->
     <div ref="stageEl" class="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-black lg:basis-4/5">
-      <div v-if="localPresenting" class="flex h-full flex-col items-center justify-center gap-4 p-6 text-center text-slate-200">
-        <Icon name="screen" :size="48" class="text-brand-400" />
-        <p class="text-lg">You are presenting your screen to everyone</p>
-        <button class="btn bg-brand-400 text-ink hover:bg-brand-400/90" @click="emit('stop-share')">Stop presenting</button>
+      <ParticipantTile :participant="main.participant" :source="main.kind" fit="contain" />
+
+      <!-- Presenter melihat layarnya sendiri: overlay seperti Meet -->
+      <div
+        v-if="localPresenting && (pipOpen || !showOwnScreen)"
+        class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-slate-100"
+        :class="pipOpen ? 'bg-ink' : 'bg-ink/80 backdrop-blur-sm'"
+      >
+        <template v-if="pipOpen">
+          <Icon name="screen" :size="48" class="text-brand-400" />
+          <p class="text-xl">Picture-in-picture is open because you're presenting</p>
+          <p class="text-sm text-slate-400">You can keep an eye on everyone in the call while you work in another window.</p>
+          <button class="btn mt-2 text-brand-400 hover:bg-white/10" @click="emit('close-pip')">Bring the call back here</button>
+        </template>
+        <template v-else>
+          <p class="text-xl">You are presenting</p>
+          <p class="max-w-md text-sm text-slate-300">
+            To avoid an infinity mirror, don't share your entire screen or browser window. Share just a tab or a different window instead.
+          </p>
+          <div class="mt-3 flex flex-wrap justify-center gap-2">
+            <button class="btn border border-white/30 text-slate-100 hover:bg-white/10" @click="showOwnScreen = true">Show my screen anyway</button>
+            <button class="btn bg-brand-400 text-ink hover:bg-brand-400/90" @click="emit('stop-share')">Stop presenting</button>
+          </div>
+          <button v-if="pipSupported" class="btn mt-1 text-brand-400 hover:bg-white/10" @click="emit('open-pip')">
+            <Icon name="minimize" :size="16" /> Open picture-in-picture
+          </button>
+        </template>
       </div>
-      <ParticipantTile v-else :participant="main.participant" :source="main.kind" fit="contain" />
 
       <div class="absolute left-3 top-3 flex items-center gap-2">
-        <span v-if="main.kind === 'screen'" class="rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+        <span v-if="main.kind === 'screen' && !(localPresenting && (pipOpen || !showOwnScreen))" class="rounded-full bg-black/60 px-3 py-1 text-xs text-white">
           {{ main.participant.isLocal ? 'You are' : `${presenterName} is` }} presenting
         </span>
+        <button
+          v-if="localPresenting && showOwnScreen && !pipOpen"
+          class="rounded-full bg-black/60 px-3 py-1 text-xs text-white hover:bg-black/80"
+          @click="showOwnScreen = false"
+        >
+          Hide preview
+        </button>
         <button
           v-if="isPinned"
           class="flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1 text-xs text-white hover:bg-brand-700"
