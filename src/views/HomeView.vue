@@ -9,6 +9,7 @@ import Modal from '../components/Modal.vue'
 import AppFooter from '../components/AppFooter.vue'
 import HeroIllustration from '../components/HeroIllustration.vue'
 import AccountButton from '../components/AccountButton.vue'
+import { needsNameInput } from '../composables/useAuth'
 
 const router = useRouter()
 
@@ -125,10 +126,11 @@ function forget(r) {
         </p>
 
         <form class="mt-8 max-w-md space-y-3" @submit.prevent="create">
-          <label class="block">
+          <label v-if="needsNameInput" class="block">
             <span class="mb-1 block text-sm font-medium text-slate-700">Your name</span>
             <input v-model="name" class="input" :maxlength="NAME_MAX" placeholder="Display name" autocomplete="name" required />
           </label>
+          <p v-else-if="name" class="text-sm text-slate-600">Joining as <b class="font-medium text-slate-900">{{ name }}</b></p>
           <label class="block">
             <span class="mb-1 block text-sm font-medium text-slate-700">Room title <span class="font-normal text-slate-400">(optional)</span></span>
             <input v-model="title" class="input" maxlength="150" :placeholder="DEFAULT_TITLE" />

@@ -9,7 +9,7 @@ import { initials } from '../lib/avatar'
 import Icon from './Icon.vue'
 import VideoTrack from './VideoTrack.vue'
 import AccountButton from './AccountButton.vue'
-import { user, googleLoginEnabled } from '../composables/useAuth'
+import { user, googleLoginEnabled, needsNameInput } from '../composables/useAuth'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -289,7 +289,7 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
       </p>
 
       <form class="mt-6 space-y-4" @submit.prevent="join">
-        <label class="block text-left">
+        <label v-if="needsNameInput" class="block text-left">
           <span class="mb-1 block text-sm font-medium text-slate-700">Display name</span>
           <input v-model="name" class="input" :maxlength="NAME_MAX" placeholder="Your name" required autofocus />
         </label>
@@ -299,7 +299,7 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
             <AccountButton compact />
           </template>
           <template v-else>
-            <span>Signed in as</span>
+            <span>Joining as</span>
             <AccountButton />
           </template>
         </div>

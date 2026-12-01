@@ -9,7 +9,6 @@ import { displayName, NAME_MAX } from './useGuest'
  */
 export const googleLoginEnabled = isConfigured && import.meta.env.VITE_ENABLE_GOOGLE_LOGIN === 'true'
 
-const PENDING_KEY = 'kongkow_oauth_pending'
 export const user = ref(null)
 export const authReady = ref(!googleLoginEnabled)
 
@@ -19,16 +18,13 @@ export const accountName = computed(() => {
 })
 export const accountAvatar = computed(() => user.value?.user_metadata?.avatar_url || user.value?.user_metadata?.picture || null)
 
+/** Kolom nama hanya perlu ditampilkan untuk tamu (atau akun tanpa nama). Disembunyikan sampai sesi terbaca agar tidak berkedip. */
+export const needsNameInput = computed(() => authReady.value && !(user.value && accountName.value))
+
 function applySession(session) {
   user.value = session?.user ?? null
-  if (!user.value) return
-  let justSignedIn = false
-  try {
-    justSignedIn = sessionStorage.getItem(PENDING_KEY) === '1'
-    sessionStorage.removeItem(PENDING_KEY)
-  } catch {}
-  // Baru login → pakai nama Google; selain itu jangan timpa nama yang sudah diubah pengguna.
-  if (accountName.value && (justSignedIn || !displayName.value.trim())) displayName.value = accountName.value
+  // Sudah login → nama tampilan selalu nama akun Google (kolom nama disembunyikan).
+  if (user.value && accountName.value) displayName.value = accountName.value
 }
 
 /** Hapus ?code=/?error= dari URL setelah redirect OAuth (tanpa mengganggu state Vue Router). */
@@ -57,9 +53,6 @@ export function initAuth() {
 }
 
 export async function signInWithGoogle() {
-  try {
-    sessionStorage.setItem(PENDING_KEY, '1')
-  } catch {}
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: window.location.origin + window.location.pathname },
