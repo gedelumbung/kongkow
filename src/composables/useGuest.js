@@ -87,6 +87,7 @@ export function rememberHostedRoom(room, secret) {
   const entry = {
     room_code: room.room_code,
     title: room.title,
+    description: room.description || null,
     scheduled_at: room.scheduled_at || null,
     created_at: new Date().toISOString(),
   }

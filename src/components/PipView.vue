@@ -5,15 +5,17 @@ import ParticipantTile from './ParticipantTile.vue'
 import Icon from './Icon.vue'
 
 /**
- * Isi jendela Picture-in-Picture saat presenting: siapa yang sedang bicara + kontrol inti,
- * supaya presenter tetap bisa melihat peserta lain sambil bekerja di aplikasi/tab lain.
+ * Isi jendela Picture-in-Picture: siapa yang sedang bicara + kontrol inti, supaya call tetap
+ * terlihat sambil bekerja di aplikasi/tab lain (otomatis saat presenting, atau dibuka manual).
  */
 const props = defineProps({
   participants: { type: Array, required: true },
   micOn: Boolean,
   camOn: Boolean,
+  sharing: Boolean,
+  title: String,
 })
-const emit = defineEmits(['toggle-mic', 'toggle-cam', 'stop-share', 'back'])
+const emit = defineEmits(['toggle-mic', 'toggle-cam', 'stop-share', 'back', 'leave'])
 const ctx = inject('meeting')
 const MAX_TILES = 3
 
@@ -44,11 +46,11 @@ const hiddenCount = computed(() => Math.max(0, props.participants.length - 1 - M
       >
         {{ initials(myName) }}
       </span>
-      <span class="relative flex size-2 shrink-0">
+      <span v-if="sharing" class="relative flex size-2 shrink-0">
         <span class="absolute inline-flex size-full animate-ping rounded-full bg-red-400 opacity-75" />
         <span class="relative inline-flex size-2 rounded-full bg-red-500" />
       </span>
-      <span class="min-w-0 flex-1 truncate text-sm">{{ myName }} (You, presenting)</span>
+      <span class="min-w-0 flex-1 truncate text-sm">{{ sharing ? `${myName} (You, presenting)` : title || myName }}</span>
       <button class="rounded-full p-1.5 text-slate-300 hover:bg-white/10" title="Back to the call tab" @click="emit('back')">
         <Icon name="maximize" :size="15" />
       </button>
@@ -68,8 +70,11 @@ const hiddenCount = computed(() => Math.max(0, props.participants.length - 1 - M
       <button class="ctrl size-10! sm:size-10!" :class="!camOn && 'ctrl-off'" :title="`Turn ${camOn ? 'off' : 'on'} camera`" @click="emit('toggle-cam')">
         <Icon :name="camOn ? 'video' : 'video-off'" :size="18" />
       </button>
-      <button class="btn bg-red-600 px-4! py-2! text-white hover:bg-red-500" @click="emit('stop-share')">
+      <button v-if="sharing" class="btn bg-red-600 px-4! py-2! text-white hover:bg-red-500" @click="emit('stop-share')">
         <Icon name="screen-off" :size="16" /> Stop
+      </button>
+      <button v-else class="ctrl ctrl-off size-10! w-14! sm:size-10! sm:w-14!" title="Leave call" @click="emit('leave')">
+        <Icon name="phone" :size="18" />
       </button>
     </div>
   </div>

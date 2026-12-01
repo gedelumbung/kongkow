@@ -13,6 +13,7 @@ const props = defineProps({
   extraScreens: { type: Array, default: () => [] }, // screen share lain selain main
   pipOpen: Boolean,
   pipSupported: Boolean,
+  hideStrip: Boolean, // layout Spotlight: hanya stage utama
 })
 const emit = defineEmits(['stop-share', 'open-pip', 'close-pip'])
 const ctx = inject('meeting')
@@ -116,7 +117,7 @@ const isPinned = computed(() => !!ctx.pinned.value)
     </div>
 
     <!-- Thumbnail strip (20%) -->
-    <div class="scrollbar-thin flex h-24 shrink-0 gap-2 overflow-x-auto sm:h-28 lg:h-auto lg:w-1/5 lg:min-w-52 lg:max-w-80 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
+    <div v-if="!hideStrip" class="scrollbar-thin flex h-24 shrink-0 gap-2 overflow-x-auto sm:h-28 lg:h-auto lg:w-1/5 lg:min-w-52 lg:max-w-80 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
       <div v-for="s in extraScreens" :key="`screen:${s.participant.identity}`" class="aspect-video h-full shrink-0 lg:h-auto lg:w-full">
         <ParticipantTile :participant="s.participant" source="screen" compact />
       </div>

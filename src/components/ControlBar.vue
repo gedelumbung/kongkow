@@ -11,15 +11,18 @@ const props = defineProps({
   handRaised: Boolean,
   chatOpen: Boolean,
   peopleOpen: Boolean,
+  activitiesOpen: Boolean,
+  activityBadge: Boolean,
   unread: Number,
   chatPreview: { type: Object, default: null }, // { id, name, text } pesan terbaru saat chat tertutup
   count: Number,
   isHost: Boolean,
   title: String,
+  pipSupported: Boolean,
 })
 const emit = defineEmits([
   'toggle-mic', 'toggle-cam', 'toggle-share', 'toggle-hand', 'react',
-  'toggle-chat', 'toggle-people', 'settings', 'leave', 'end-all', 'mute-all', 'dismiss-preview',
+  'toggle-chat', 'toggle-people', 'settings', 'leave', 'end-all', 'mute-all', 'dismiss-preview', 'layout', 'pip', 'toggle-activities',
 ])
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -92,8 +95,13 @@ const fire = (event, ...args) => {
           <button class="menu-item sm:hidden" @click="fire('toggle-hand')"><Icon name="hand" :size="18" /> {{ handRaised ? 'Lower hand' : 'Raise hand' }}</button>
           <button v-if="canShare" class="menu-item sm:hidden" @click="fire('toggle-share')"><Icon name="screen" :size="18" /> {{ sharing ? 'Stop presenting' : 'Present your screen' }}</button>
           <button class="menu-item md:hidden" @click="fire('toggle-people')"><Icon name="users" :size="18" /> People ({{ count }})</button>
+          <button class="menu-item md:hidden" @click="fire('toggle-activities')">
+            <Icon name="shapes" :size="18" /> Activities <span v-if="activityBadge" class="size-2 rounded-full bg-brand-400" />
+          </button>
           <button v-if="isHost" class="menu-item" @click="fire('mute-all')"><Icon name="mic-off" :size="18" /> Mute everyone</button>
-          <button class="menu-item" @click="fire('settings')"><Icon name="settings" :size="18" /> Device settings</button>
+          <button class="menu-item" @click="fire('layout')"><Icon name="layout" :size="18" /> Change layout</button>
+          <button v-if="pipSupported" class="menu-item" @click="fire('pip')"><Icon name="pip" :size="18" /> Picture-in-picture</button>
+          <button class="menu-item" @click="fire('settings')"><Icon name="settings" :size="18" /> Settings &amp; background</button>
           <button class="menu-item" @click="toggleSounds">
             <Icon :name="soundsEnabled ? 'volume' : 'volume-off'" :size="18" /> Notification sounds: {{ soundsEnabled ? 'On' : 'Off' }}
           </button>
@@ -112,6 +120,15 @@ const fire = (event, ...args) => {
     </div>
 
     <div class="flex items-center justify-end gap-1 md:flex-1">
+      <button
+        class="relative hidden size-11 items-center justify-center rounded-full text-white hover:bg-white/10 md:inline-flex"
+        :class="activitiesOpen && 'bg-white/15 text-brand-400'"
+        title="Activities: polls, Q&A, whiteboard"
+        @click="emit('toggle-activities')"
+      >
+        <Icon name="shapes" />
+        <span v-if="activityBadge" class="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-brand-400 ring-2 ring-ink" />
+      </button>
       <button
         class="relative hidden size-11 items-center justify-center rounded-full text-white hover:bg-white/10 md:inline-flex"
         :class="peopleOpen && 'bg-white/15 text-brand-400'"

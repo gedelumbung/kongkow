@@ -1,5 +1,6 @@
 import { ref, shallowRef, computed, markRaw } from 'vue'
 import { Room, RoomEvent, Track, VideoPresets, DisconnectReason } from 'livekit-client'
+import { backgroundMode, backgroundSupported, applyBackground } from '../lib/background'
 
 /** Opsi screen share PRD §4.3: 1080p @ 15fps, content hint "detail" agar teks/kode tajam. */
 const SCREEN_CAPTURE = {
@@ -16,7 +17,7 @@ const SCREEN_PUBLISH = { videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 1
  * Pembungkus LiveKit Room yang ramah Vue.
  * Objek LiveKit tidak dijadikan reactive (markRaw); perubahan dipropagasikan lewat counter `version`.
  */
-export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onParticipantJoined, onParticipantLeft } = {}) {
+export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onParticipantJoined, onParticipantLeft, onBackgroundError } = {}) {
   let room = null
   const roomRef = shallowRef(null)
   const version = ref(0)
@@ -77,7 +78,13 @@ export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onPartic
       })
       .on(RoomEvent.TrackPublished, bump)
       .on(RoomEvent.TrackUnpublished, bump)
-      .on(RoomEvent.LocalTrackPublished, bump)
+      .on(RoomEvent.LocalTrackPublished, (pub) => {
+        // Kamera baru dipublish → terapkan efek background yang dipilih (prosesor bertahan saat mute/ganti device)
+        if (pub.source === Track.Source.Camera && backgroundMode.value !== 'off' && backgroundSupported()) {
+          applyBackground(pub.track).catch((e) => onBackgroundError?.(e))
+        }
+        sync()
+      })
       .on(RoomEvent.LocalTrackUnpublished, bump)
       .on(RoomEvent.TrackUnmuted, bump)
       .on(RoomEvent.ParticipantNameChanged, bump)
@@ -193,6 +200,20 @@ export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onPartic
   }
   const stopScreenShare = () => withSelfToggle(() => room.localParticipant.setScreenShareEnabled(false))
 
+  /** Ganti efek background kamera; dipanggil dari pengaturan. */
+  async function setBackground(mode) {
+    const prev = backgroundMode.value
+    backgroundMode.value = mode
+    const track = room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track
+    if (!track) return
+    try {
+      await applyBackground(track, mode)
+    } catch (e) {
+      backgroundMode.value = prev
+      throw e
+    }
+  }
+
   async function switchDevice(kind, deviceId) {
     await room.switchActiveDevice(kind, deviceId)
   }
@@ -230,6 +251,7 @@ export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onPartic
     startScreenShare,
     stopScreenShare,
     switchDevice,
+    setBackground,
     startAudio,
     leave,
   }

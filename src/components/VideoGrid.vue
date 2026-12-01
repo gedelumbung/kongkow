@@ -5,7 +5,10 @@ import ParticipantTile from './ParticipantTile.vue'
 import Icon from './Icon.vue'
 
 /** Adaptive Grid Layout (PRD §4.2): 1–25 tile per halaman, ukuran tile dihitung dari ruang yang tersedia. */
-const props = defineProps({ participants: { type: Array, required: true } })
+const props = defineProps({
+  participants: { type: Array, required: true },
+  screens: { type: Array, default: () => [] }, // layout Tiled: screen share tampil sebagai tile di depan
+})
 const ctx = inject('meeting')
 
 const el = ref(null)
@@ -30,11 +33,15 @@ const ordered = computed(() => {
   ctx.version.value
   return pager(props.participants, pageSize.value, ctx.lastSpoke)
 })
-const pages = computed(() => Math.max(1, Math.ceil(ordered.value.length / pageSize.value)))
+const items = computed(() => [
+  ...props.screens.map((s) => ({ key: `screen:${s.participant.identity}`, participant: s.participant, source: 'screen' })),
+  ...ordered.value.map((p) => ({ key: p.identity, participant: p, source: 'camera' })),
+])
+const pages = computed(() => Math.max(1, Math.ceil(items.value.length / pageSize.value)))
 watch(pages, (n) => {
   if (page.value > n - 1) page.value = n - 1
 })
-const visible = computed(() => ordered.value.slice(page.value * pageSize.value, (page.value + 1) * pageSize.value))
+const visible = computed(() => items.value.slice(page.value * pageSize.value, (page.value + 1) * pageSize.value))
 
 const grid = computed(() => {
   const portrait = size.value.h > size.value.w * 1.2
@@ -46,12 +53,12 @@ const grid = computed(() => {
   <div class="relative h-full w-full">
     <div ref="el" class="absolute inset-0 flex flex-wrap content-center items-center justify-center" :style="{ gap: `${GAP}px` }">
       <div
-        v-for="p in visible"
-        :key="p.identity"
+        v-for="it in visible"
+        :key="it.key"
         :style="{ width: `${grid.tileW}px`, height: `${grid.tileH}px` }"
         class="transition-[width,height] duration-300"
       >
-        <ParticipantTile :participant="p" />
+        <ParticipantTile :participant="it.participant" :source="it.source" />
       </div>
     </div>
 

@@ -4,6 +4,8 @@ import { DisconnectReason } from 'livekit-client'
 import { useMeeting } from '../composables/useMeeting'
 import { useRoomRealtime } from '../composables/useRoomRealtime'
 import { usePictureInPicture } from '../composables/usePictureInPicture'
+import { useCollab } from '../composables/useCollab'
+import { isHostParticipant } from '../lib/participant'
 import { moderate as moderateApi, endRoom, inviteLink } from '../lib/rooms'
 import { isUnloading } from '../composables/useGuest'
 import { toast } from '../lib/toast'
@@ -19,6 +21,9 @@ import ReactionsLayer from './ReactionsLayer.vue'
 import SettingsModal from './SettingsModal.vue'
 import PipView from './PipView.vue'
 import Spinner from './Spinner.vue'
+import LayoutModal from './LayoutModal.vue'
+import ActivitiesPanel from './ActivitiesPanel.vue'
+import Whiteboard from './Whiteboard.vue'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -35,6 +40,7 @@ const meeting = useMeeting({
   onLocalForcedStopShare: () => toast('The host stopped your presentation'),
   onParticipantJoined: () => playJoin(),
   onParticipantLeft: () => playLeave(),
+  onBackgroundError: () => toast('Background blur is not available on this device', { type: 'error' }),
 })
 
 const rt = useRoomRealtime({
@@ -54,15 +60,58 @@ const rt = useRoomRealtime({
   },
 })
 
+// ---- Activities: polls, Q&A, pin pesan, whiteboard ----
+const activitiesTab = ref('polls')
+const activityBadge = ref(false)
+const wbOpen = ref(false)
+let wbToastShown = false
+const collab = useCollab({
+  rt,
+  identity: props.session.identity,
+  name: myName,
+  isHostIdentity: (id) => {
+    const p = meeting.participants.value.find((x) => x.identity === id)
+    return !!p && isHostParticipant(p)
+  },
+  onEvent(kind, data) {
+    if (kind === 'poll') {
+      toast(`${data.by} started a poll: “${data.question}”`)
+      activitiesTab.value = 'polls'
+      if (panel.value !== 'activities') activityBadge.value = true
+    } else if (kind === 'question' && isHost && panel.value !== 'activities') {
+      activityBadge.value = true
+    } else if (kind === 'stroke' && !wbOpen.value && !wbToastShown) {
+      wbToastShown = true
+      toast('Someone is drawing on the whiteboard. Open it from Activities.')
+      activityBadge.value = true
+    }
+  },
+})
+function toggleWhiteboard() {
+  wbOpen.value = !wbOpen.value
+  if (wbOpen.value) {
+    wbToastShown = true
+    if (window.matchMedia('(max-width: 767px)').matches) panel.value = null // panel menutupi papan di HP
+  }
+}
+function closeWhiteboard() {
+  wbOpen.value = false
+  wbToastShown = false
+}
+
 // ---- Picture-in-Picture saat presenting ----
 const pip = usePictureInPicture()
-async function openPip() {
+let pipForShare = false
+async function openPip(reason = 'manual') {
   try {
+    const wasOpen = !!pip.pipWindow.value
     await pip.open()
+    if (!wasOpen) pipForShare = reason === 'share'
   } catch {
     // Butuh gesture pengguna; kalau ditolak, pengguna bisa membukanya lewat tombol.
   }
 }
+const openSharePip = () => openPip('share')
 function backToCall() {
   window.focus()
   pip.close()
@@ -70,7 +119,7 @@ function backToCall() {
 // Auto picture-in-picture (Chrome): browser membuka PiP sendiri saat pengguna pindah tab.
 function setAutoPip(enabled) {
   try {
-    navigator.mediaSession?.setActionHandler('enterpictureinpicture', enabled ? openPip : null)
+    navigator.mediaSession?.setActionHandler('enterpictureinpicture', enabled ? openSharePip : null)
   } catch {
     // Action belum didukung browser ini
   }
@@ -78,10 +127,13 @@ function setAutoPip(enabled) {
 watch(meeting.sharing, (on) => {
   if (!pip.supported) return
   setAutoPip(on)
-  if (!on) pip.close()
+  if (!on && pipForShare) pip.close()
 })
 
-const panel = ref(null) // 'chat' | 'people' | null
+const panel = ref(null) // 'chat' | 'people' | 'activities' | null
+watch(panel, (p) => {
+  if (p === 'activities') activityBadge.value = false
+})
 
 // ---- Tooltip pesan chat baru (saat panel chat tertutup) ----
 const chatPreview = ref(null)
@@ -138,6 +190,30 @@ provide('meeting', {
 })
 
 // ---- Layout ----
+const LAYOUT_KEY = 'kongkow_layout'
+const layout = ref((() => {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) || 'auto'
+  } catch {
+    return 'auto'
+  }
+})())
+const layoutOpen = ref(false)
+watch(layout, (v) => {
+  try {
+    localStorage.setItem(LAYOUT_KEY, v)
+  } catch {}
+})
+
+/** Pembicara aktif untuk Spotlight/Sidebar: peserta lain yang terakhir bicara, kalau tidak ada diri sendiri. */
+const activeSpeaker = computed(() => {
+  meeting.version.value
+  const list = meeting.participants.value
+  const others = list.filter((p) => !p.isLocal)
+  if (!others.length) return list[0] || null
+  return others.reduce((a, b) => ((meeting.lastSpoke.get(b.identity) || 0) > (meeting.lastSpoke.get(a.identity) || 0) ? b : a))
+})
+
 const stageItem = computed(() => {
   meeting.version.value
   const shares = meeting.screenShares.value
@@ -150,7 +226,10 @@ const stageItem = computed(() => {
       return { kind: 'camera', participant: p }
     }
   }
-  return shares[0] ? { kind: 'screen', participant: shares[0].participant } : null
+  if (layout.value === 'tiled') return null
+  if (shares[0]) return { kind: 'screen', participant: shares[0].participant }
+  if (layout.value !== 'auto' && activeSpeaker.value) return { kind: 'camera', participant: activeSpeaker.value }
+  return null
 })
 const extraScreens = computed(() =>
   meeting.screenShares.value.filter((s) => !(stageItem.value?.kind === 'screen' && s.participant === stageItem.value.participant)),
@@ -193,7 +272,7 @@ async function startShare(takeoverFrom = null) {
     await meeting.startScreenShare()
     if (takeoverFrom) rt.sendControl({ type: 'stop-share-request', target: takeoverFrom.identity })
     pinned.value = null
-    openPip()
+    openSharePip()
   } catch (e) {
     if (!['NotAllowedError', 'AbortError'].includes(e?.name)) toast('Could not share your screen', { type: 'error' })
   }
@@ -275,6 +354,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  collab.dispose()
   clearTimeout(previewTimer)
   setAutoPip(false)
   pip.close()
@@ -330,18 +410,29 @@ onBeforeUnmount(() => {
     <!-- Main -->
     <div class="relative flex min-h-0 flex-1 gap-3 px-2 py-2 sm:px-4">
       <div class="relative min-w-0 flex-1">
+        <Whiteboard
+          v-if="wbOpen"
+          :version="collab.wbVersion.value"
+          :strokes="collab.strokeList"
+          :is-host="isHost"
+          @draw="collab.drawStroke"
+          @undo="collab.undoStroke"
+          @clear="collab.clearBoard"
+          @close="closeWhiteboard"
+        />
         <StageView
-          v-if="stageItem"
+          v-else-if="stageItem"
           :main="stageItem"
           :participants="meeting.participants.value"
           :extra-screens="extraScreens"
           :pip-open="!!pip.pipWindow.value"
           :pip-supported="pip.supported"
+          :hide-strip="layout === 'spotlight'"
           @stop-share="meeting.stopScreenShare()"
-          @open-pip="openPip"
+          @open-pip="openSharePip"
           @close-pip="pip.close()"
         />
-        <VideoGrid v-else :participants="meeting.participants.value" />
+        <VideoGrid v-else :participants="meeting.participants.value" :screens="layout === 'tiled' ? meeting.screenShares.value : []" />
         <ReactionsLayer :reactions="rt.reactions.value" />
       </div>
 
@@ -354,7 +445,21 @@ onBeforeUnmount(() => {
           :messages="rt.messages.value"
           :my-identity="session.identity"
           :my-name="myName"
+          :pinned="collab.pin.value"
+          :can-pin="isHost"
           @send="rt.sendMessage"
+          @pin="collab.pinMessage"
+          @unpin="collab.unpin"
+          @close="panel = null"
+        />
+        <ActivitiesPanel
+          v-else-if="panel === 'activities'"
+          v-model:tab="activitiesTab"
+          :collab="collab"
+          :my-identity="session.identity"
+          :is-host="isHost"
+          :whiteboard-open="wbOpen"
+          @toggle-whiteboard="toggleWhiteboard"
           @close="panel = null"
         />
         <ParticipantsPanel
@@ -375,6 +480,8 @@ onBeforeUnmount(() => {
       :hand-raised="!!rt.myHand.value"
       :chat-open="panel === 'chat'"
       :people-open="panel === 'people'"
+      :activities-open="panel === 'activities'"
+      :activity-badge="activityBadge"
       :unread="rt.unread.value"
       :chat-preview="chatPreview"
       :count="meeting.participants.value.length"
@@ -388,7 +495,11 @@ onBeforeUnmount(() => {
       @toggle-chat="togglePanel('chat')"
       @dismiss-preview="hideChatPreview"
       @toggle-people="togglePanel('people')"
+      @toggle-activities="togglePanel('activities')"
       @settings="settingsOpen = true"
+      @layout="layoutOpen = true"
+      @pip="openPip()"
+      :pip-supported="pip.supported"
       @mute-all="moderate('mute_all')"
       @leave="leave"
       @end-all="confirmEnd = true"
@@ -397,16 +508,21 @@ onBeforeUnmount(() => {
     <Teleport v-if="pip.pipWindow.value" :to="pip.pipWindow.value.document.body">
       <PipView
         :participants="meeting.participants.value"
+        :sharing="meeting.sharing.value"
+        :title="room.title"
         :mic-on="meeting.micOn.value"
         :cam-on="meeting.camOn.value"
         @toggle-mic="toggleMic"
         @toggle-cam="toggleCam"
         @stop-share="meeting.stopScreenShare()"
         @back="backToCall"
+        @leave="leave"
       />
     </Teleport>
 
-    <SettingsModal v-if="settingsOpen && meeting.room.value" :room="meeting.room.value" :switch-device="meeting.switchDevice" @close="settingsOpen = false" />
+    <SettingsModal v-if="settingsOpen && meeting.room.value" :room="meeting.room.value" :switch-device="meeting.switchDevice" :set-background="meeting.setBackground" @close="settingsOpen = false" />
+
+    <LayoutModal v-if="layoutOpen" v-model="layout" @close="layoutOpen = false" />
 
     <Modal v-if="takeover" title="Take over the presentation?" dark @close="takeover = null">
       <p class="text-sm text-slate-300">

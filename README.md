@@ -48,13 +48,14 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 
 **Rooms**
 - Instant rooms with human-friendly codes (`xxx-yyyy-zzz`), shared as `/room/{code}`. A bare `/{code}` link redirects there too.
-- Scheduled rooms with a title, description and start time.
+- Scheduled rooms with a title, description and start time, with **Add to Google Calendar** and an `.ics` download (Apple Calendar, Outlook, …). Calendar events default to one hour.
 - A "Your rooms" list on the home page, stored in the browser.
 
 **Before joining**
 - Camera preview and a live microphone level meter.
 - Pickers for microphone, camera and speaker.
-- Options to join with the mic muted or the camera off. Your name and device choices are remembered.
+- Mic and camera switches for how you join. Your name and device choices are remembered.
+- Background blur (slight or strong), previewed before joining.
 - See who is already in the call ("Raka and Nadia are in this call"), with the host marked. The list refreshes every few seconds.
 
 **In the call**
@@ -66,7 +67,14 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
   - 1080p at 15 fps, with tab or system audio.
   - Stage view with the shared screen at 80% and the participant strip at 20%, plus full screen and pinning.
   - One presenter at a time, with a confirmation step before taking over from the current presenter.
-- Chat with clickable links and an unread badge.
+- Layouts: **Auto**, **Tiled** (presentations shown as tiles), **Spotlight** and **Sidebar**, under **More options → Change layout**. The choice is remembered per browser.
+- Picture-in-picture window (Chrome/Edge) at any time from **More options**, and automatically while you present.
+- Background blur in **More options → Settings & background**. It runs on your device with [`@livekit/track-processors`](https://github.com/livekit/track-processors-js); the model is loaded only when blur is first turned on.
+- Chat with clickable links and an unread badge. The host can pin a message for everyone.
+- **Activities** panel:
+  - **Polls**: the host starts a poll; everyone votes and sees live results. The host can end or delete it.
+  - **Q&A**: anyone asks and upvotes questions; the host marks them answered.
+  - **Whiteboard**: draw together with colors and pen sizes, undo your own strokes (`Ctrl/⌘+Z`), download as PNG. The host can clear it for everyone.
 - Raise hand, kept in the order hands were raised.
 - Floating emoji reactions.
 - Notification sounds when someone joins, a message arrives, or someone leaves. They are synthesized with the Web Audio API (no audio files) and can be turned off in **More options → Notification sounds**.
@@ -245,6 +253,12 @@ To enable it:
 - A room that has gone unused for **more than one year**, and is empty, is **deleted permanently**, together with its participant log and chat. This happens in the hourly cleanup, or when someone tries to join it. The link then shows "Room not found".
 - **End call for everyone** disconnects everyone and clears the chat, but does **not** close the room. The same link can be used again immediately.
 - The one-year limit is the `ROOM_TTL_MS` constant in [`netlify/lib/common.js`](netlify/lib/common.js).
+
+### Polls, Q&A, pinned message and whiteboard
+
+These live only for the duration of a call and are never written to the database. They travel over the room's Supabase Realtime channel. Someone who joins later asks the others for the current state, and one participant answers. When everyone has left, they are gone.
+
+Host-only actions (starting or ending polls, marking questions answered, pinning, clearing the whiteboard) are checked by every receiver against the sender's LiveKit role, not trusted from the message.
 
 ### Chat
 

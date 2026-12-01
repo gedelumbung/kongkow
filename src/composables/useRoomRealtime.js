@@ -9,6 +9,7 @@ export const REACTION_EMOJIS = ['👍', '👏', '😂', '❤️', '🎉']
  *  - broadcast "reaction"  : floating emoji
  *  - broadcast "control"   : permintaan stop share (take over), host menurunkan tangan
  *  - presence              : status raise hand (bertahan untuk peserta yang baru masuk)
+ *  - event tambahan        : didaftarkan lewat on(event, fn) sebelum join() (mis. "collab")
  */
 export function useRoomRealtime({ code, identity, name, onControl, onIncomingMessage }) {
   const messages = ref([])
@@ -18,6 +19,19 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
   const presence = ref({}) // identity -> { name, hand }
   const myHand = ref(null)
   let channel = null
+  const extraHandlers = new Map() // event -> [fn]
+  const subscribedHooks = []
+
+  /** Daftarkan handler broadcast tambahan; harus dipanggil sebelum join(). */
+  function on(event, fn) {
+    if (!extraHandlers.has(event)) extraHandlers.set(event, [])
+    extraHandlers.get(event).push(fn)
+  }
+  /** Dipanggil setiap kali channel tersambung (termasuk setelah reconnect). */
+  const onSubscribed = (fn) => subscribedHooks.push(fn)
+  function broadcast(event, payload) {
+    return channel?.send({ type: 'broadcast', event, payload })
+  }
 
   const handQueue = computed(() =>
     Object.entries(presence.value)
@@ -76,6 +90,10 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
         if (payload.type === 'lower-hand') setHand(false)
         onControl?.(payload)
       })
+    for (const [event, fns] of extraHandlers) {
+      channel.on('broadcast', { event }, ({ payload }) => fns.forEach((fn) => fn(payload)))
+    }
+    channel
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState()
         const next = {}
@@ -86,7 +104,9 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
         presence.value = next
       })
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') trackPresence()
+        if (status !== 'SUBSCRIBED') return
+        trackPresence()
+        subscribedHooks.forEach((fn) => fn())
       })
   }
 
@@ -142,6 +162,9 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
     sendMessage,
     sendReaction,
     sendControl,
+    on,
+    onSubscribed,
+    broadcast,
     setHand,
     setChatOpen,
   }

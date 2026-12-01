@@ -10,6 +10,7 @@ import AppFooter from '../components/AppFooter.vue'
 import HeroIllustration from '../components/HeroIllustration.vue'
 import AccountButton from '../components/AccountButton.vue'
 import Spinner from '../components/Spinner.vue'
+import AddToCalendar from '../components/AddToCalendar.vue'
 import { needsNameInput } from '../composables/useAuth'
 
 const router = useRouter()
@@ -171,6 +172,7 @@ function forget(r) {
               <p class="truncate font-medium text-slate-900">{{ r.title }}</p>
               <p v-if="r.scheduled_at" class="text-sm text-brand-700">{{ fmtDate(r.scheduled_at) }}</p>
               <p class="font-mono text-xs text-slate-400">{{ r.room_code }}</p>
+              <AddToCalendar v-if="r.scheduled_at && new Date(r.scheduled_at) > now" :room="r" compact class="mt-2" />
             </div>
             <div class="flex shrink-0 items-center gap-1">
               <button class="rounded-full p-2 text-slate-500 hover:bg-slate-100" title="Copy link" @click="copy(r.room_code)"><Icon name="copy" :size="16" /></button>
@@ -193,6 +195,10 @@ function forget(r) {
       <div class="mt-4 flex items-center gap-2 rounded-lg bg-slate-100 p-3">
         <span class="flex-1 truncate font-mono text-sm">{{ inviteLink(createdRoom.room_code) }}</span>
         <button class="rounded-full p-2 hover:bg-slate-200" title="Copy" @click="copy(createdRoom.room_code)"><Icon name="copy" :size="18" /></button>
+      </div>
+      <div class="mt-4">
+        <p class="mb-2 text-sm font-medium text-slate-700">Add to your calendar</p>
+        <AddToCalendar :room="createdRoom" />
       </div>
       <p class="mt-3 text-xs text-slate-500">Host access is stored only in this browser. Open the room from this same browser to stay the host.</p>
       <div class="mt-6 flex justify-end gap-2">

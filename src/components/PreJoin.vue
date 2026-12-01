@@ -10,6 +10,9 @@ import Icon from './Icon.vue'
 import VideoTrack from './VideoTrack.vue'
 import AccountButton from './AccountButton.vue'
 import Spinner from './Spinner.vue'
+import AddToCalendar from './AddToCalendar.vue'
+import { BG_MODES, backgroundMode, backgroundSupported, applyBackground } from '../lib/background'
+import { toast } from '../lib/toast'
 import { user, googleLoginEnabled, needsNameInput } from '../composables/useAuth'
 
 const props = defineProps({
@@ -40,6 +43,26 @@ const audioTrack = shallowRef(null)
 const camError = ref('')
 const micError = ref('')
 const starting = ref(true)
+const canBlur = backgroundSupported()
+const bgMenu = ref(false)
+const bgBusy = ref(false)
+const upcoming = computed(() => props.room.scheduled_at && new Date(props.room.scheduled_at) > new Date())
+
+async function setBackground(mode) {
+  bgMenu.value = false
+  const prev = backgroundMode.value
+  backgroundMode.value = mode
+  if (!videoTrack.value) return
+  bgBusy.value = true
+  try {
+    await applyBackground(videoTrack.value, mode)
+  } catch (e) {
+    backgroundMode.value = prev
+    toast(e.message || 'Could not apply background blur', { type: 'error' })
+  } finally {
+    bgBusy.value = false
+  }
+}
 
 const level = useMicLevel(computed(() => audioTrack.value?.mediaStreamTrack || null))
 const canJoin = computed(() => name.value.trim().length > 0 && !props.busy)
@@ -62,10 +85,17 @@ async function startVideo() {
   if (!camOn.value) return
   try {
     camError.value = ''
-    videoTrack.value = await createLocalVideoTrack({
+    const track = await createLocalVideoTrack({
       deviceId: videoInputId.value || undefined,
       resolution: VideoPresets.h720.resolution,
     })
+    videoTrack.value = track
+    if (canBlur && backgroundMode.value !== 'off') {
+      bgBusy.value = true
+      applyBackground(track)
+        .catch(() => (backgroundMode.value = 'off'))
+        .finally(() => (bgBusy.value = false))
+    }
   } catch (e) {
     camError.value = mediaErrorMessage(e, 'camera')
     camOn.value = false
@@ -103,7 +133,9 @@ async function refreshDevices() {
   if (audioOutputId.value && !o.some((d) => d.deviceId === audioOutputId.value)) audioOutputId.value = ''
 }
 
+const closeBgMenu = () => (bgMenu.value = false)
 onMounted(async () => {
+  document.addEventListener('click', closeBgMenu)
   await Promise.all([startVideo(), startAudio()])
   await refreshDevices()
   starting.value = false
@@ -111,6 +143,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', closeBgMenu)
   navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices)
   videoTrack.value?.stop()
   audioTrack.value?.stop()
@@ -206,6 +239,32 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
         </div>
         <div class="absolute left-4 top-4 rounded-full bg-black/40 px-3 py-1 text-sm text-white">{{ name || 'You' }}</div>
 
+        <!-- Background blur -->
+        <div v-if="canBlur && camOn" class="absolute right-4 top-4" @click.stop>
+          <button
+            type="button"
+            class="flex size-10 items-center justify-center rounded-full text-white transition"
+            :class="backgroundMode !== 'off' ? 'bg-brand-400 text-ink!' : 'bg-black/40 hover:bg-black/60'"
+            title="Background blur"
+            @click="bgMenu = !bgMenu"
+          >
+            <Spinner v-if="bgBusy" :size="18" />
+            <Icon v-else name="sparkles" :size="18" />
+          </button>
+          <div v-if="bgMenu" class="absolute right-0 top-12 z-10 w-44 overflow-hidden rounded-xl bg-white py-1 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
+            <p class="px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-slate-400">Background</p>
+            <button
+              v-for="m in BG_MODES"
+              :key="m.id"
+              type="button"
+              class="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-slate-50"
+              @click="setBackground(m.id)"
+            >
+              {{ m.label }} <Icon v-if="backgroundMode === m.id" name="check" :size="16" class="text-brand-700" />
+            </button>
+          </div>
+        </div>
+
         <!-- Mic level -->
         <div v-if="micOn" class="absolute bottom-4 left-4 flex h-8 items-end gap-0.5 rounded-full bg-black/40 px-3 py-1.5" title="Microphone level">
           <span
@@ -260,6 +319,7 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
       <p v-if="scheduled" class="mt-1 text-sm text-brand-700">{{ scheduled }}</p>
       <p v-if="room.description" class="mt-2 whitespace-pre-line text-sm text-slate-600">{{ room.description }}</p>
       <p class="mt-2 font-mono text-sm text-slate-400">{{ room.room_code }}</p>
+      <AddToCalendar v-if="upcoming" :room="room" compact class="mt-3 justify-center lg:justify-start" />
 
       <!-- Siapa yang sudah ada di call -->
       <div v-if="presence" class="mt-4 flex flex-col items-center gap-2 lg:items-start" aria-live="polite">
@@ -305,12 +365,25 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
           </template>
         </div>
         <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-slate-600 lg:justify-start">
-          <label class="flex items-center gap-2">
-            <input type="checkbox" class="accent-brand-700" :checked="!micOn" @change="toggleMic" /> Join with mic muted
-          </label>
-          <label class="flex items-center gap-2">
-            <input type="checkbox" class="accent-brand-700" :checked="!camOn" @change="toggleCam" /> Join with camera off
-          </label>
+          <button
+            v-for="t in [
+              { key: 'mic', on: micOn, onIcon: 'mic', offIcon: 'mic-off', label: 'Microphone', toggle: toggleMic },
+              { key: 'cam', on: camOn, onIcon: 'video', offIcon: 'video-off', label: 'Camera', toggle: toggleCam },
+            ]"
+            :key="t.key"
+            type="button"
+            role="switch"
+            :aria-checked="t.on"
+            class="flex items-center gap-3 rounded-full border py-1.5 pl-3 pr-1.5 transition"
+            :class="t.on ? 'border-brand-600/30 bg-brand-50 text-brand-800' : 'border-slate-200 bg-slate-50 text-slate-500'"
+            @click="t.toggle"
+          >
+            <Icon :name="t.on ? t.onIcon : t.offIcon" :size="16" :class="t.on ? 'text-brand-700' : 'text-red-500'" />
+            <span class="font-medium">{{ t.label }} {{ t.on ? 'on' : 'off' }}</span>
+            <span class="relative h-6 w-11 shrink-0 rounded-full transition-colors" :class="t.on ? 'bg-brand-600' : 'bg-slate-300'">
+              <span class="absolute top-0.5 size-5 rounded-full bg-white shadow transition-all" :class="t.on ? 'left-[22px]' : 'left-0.5'" />
+            </span>
+          </button>
         </div>
         <button class="btn-primary w-full py-3 text-base sm:w-auto sm:px-10" :disabled="!canJoin">
           <Spinner v-if="busy" />{{ busy ? 'Connecting…' : 'Join now' }}
