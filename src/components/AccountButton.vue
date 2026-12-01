@@ -32,7 +32,7 @@ async function logout() {
 <template>
   <template v-if="googleLoginEnabled && authReady">
     <div v-if="user" class="relative" @click.stop>
-      <button class="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-slate-700 hover:bg-slate-100" :title="user.email" @click="menuOpen = !menuOpen">
+      <button type="button" class="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-slate-700 hover:bg-slate-100" :title="user.email" @click="menuOpen = !menuOpen">
         <img v-if="accountAvatar" :src="accountAvatar" alt="" class="size-7 rounded-full" referrerpolicy="no-referrer" />
         <span v-else class="flex size-7 items-center justify-center rounded-full text-xs font-medium text-white" :style="{ backgroundColor: avatarColor(user.id) }">
           {{ initials(accountName) }}
@@ -44,7 +44,7 @@ async function logout() {
           <p class="truncate font-medium text-slate-900">{{ accountName }}</p>
           <p class="truncate text-xs text-slate-500">{{ user.email }}</p>
         </div>
-        <button class="w-full px-4 py-2.5 text-left text-slate-700 hover:bg-slate-50" @click="logout">Sign out</button>
+        <button type="button" class="w-full px-4 py-2.5 text-left text-slate-700 hover:bg-slate-50" @click="logout">Sign out</button>
       </div>
     </div>
     <button v-else type="button" class="btn-outline gap-2 px-4 py-2" @click="login">
