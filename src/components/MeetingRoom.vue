@@ -40,7 +40,10 @@ const rt = useRoomRealtime({
   code,
   identity: props.session.identity,
   name: myName,
-  onIncomingMessage: () => playMessage(),
+  onIncomingMessage(msg) {
+    playMessage()
+    showChatPreview(msg)
+  },
   onControl(payload) {
     if (payload.type === 'stop-share-request' && meeting.sharing.value) {
       meeting.stopScreenShare()
@@ -78,6 +81,23 @@ watch(meeting.sharing, (on) => {
 })
 
 const panel = ref(null) // 'chat' | 'people' | null
+
+// ---- Tooltip pesan chat baru (saat panel chat tertutup) ----
+const chatPreview = ref(null)
+let previewTimer
+function showChatPreview(msg) {
+  if (panel.value === 'chat') return
+  chatPreview.value = { id: msg.id, name: msg.name || 'Someone', text: msg.text }
+  clearTimeout(previewTimer)
+  previewTimer = setTimeout(hideChatPreview, 5000)
+}
+function hideChatPreview() {
+  clearTimeout(previewTimer)
+  chatPreview.value = null
+}
+watch(panel, (p) => {
+  if (p === 'chat') hideChatPreview()
+})
 const settingsOpen = ref(false)
 const takeover = ref(null)
 const confirmEnd = ref(false)
@@ -254,6 +274,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(previewTimer)
   setAutoPip(false)
   pip.close()
   window.removeEventListener('keydown', onKey)
@@ -354,6 +375,7 @@ onBeforeUnmount(() => {
       :chat-open="panel === 'chat'"
       :people-open="panel === 'people'"
       :unread="rt.unread.value"
+      :chat-preview="chatPreview"
       :count="meeting.participants.value.length"
       :is-host="isHost"
       :title="room.title"
@@ -363,6 +385,7 @@ onBeforeUnmount(() => {
       @toggle-hand="toggleHand"
       @react="rt.sendReaction"
       @toggle-chat="togglePanel('chat')"
+      @dismiss-preview="hideChatPreview"
       @toggle-people="togglePanel('people')"
       @settings="settingsOpen = true"
       @mute-all="moderate('mute_all')"

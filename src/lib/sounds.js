@@ -68,9 +68,14 @@ function play(name, notes, { force = false } = {}) {
   if (now - (lastPlayed[name] || 0) < 700) return
   lastPlayed[name] = now
   const c = audioContext()
-  if (!c || c.state !== 'running') return
-  const t = c.currentTime + 0.01
-  for (const [freq, offset, duration, opts] of notes) tone(c, freq, t + offset, duration, opts)
+  if (!c) return
+  const run = () => {
+    const t = c.currentTime + 0.01
+    for (const [freq, offset, duration, opts] of notes) tone(c, freq, t + offset, duration, opts)
+  }
+  if (c.state === 'running') return run()
+  // Context sempat di-suspend (mis. tab di background): bunyikan begitu resume berhasil.
+  c.resume().then(() => c.state === 'running' && run(), () => {})
 }
 
 export const playJoin = () =>

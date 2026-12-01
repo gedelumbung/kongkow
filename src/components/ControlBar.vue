@@ -12,13 +12,14 @@ const props = defineProps({
   chatOpen: Boolean,
   peopleOpen: Boolean,
   unread: Number,
+  chatPreview: { type: Object, default: null }, // { id, name, text } pesan terbaru saat chat tertutup
   count: Number,
   isHost: Boolean,
   title: String,
 })
 const emit = defineEmits([
   'toggle-mic', 'toggle-cam', 'toggle-share', 'toggle-hand', 'react',
-  'toggle-chat', 'toggle-people', 'settings', 'leave', 'end-all', 'mute-all',
+  'toggle-chat', 'toggle-people', 'settings', 'leave', 'end-all', 'mute-all', 'dismiss-preview',
 ])
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -120,6 +121,30 @@ const fire = (event, ...args) => {
         <Icon name="users" />
         <span class="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-slate-600 px-1 text-center text-[11px] leading-5">{{ count }}</span>
       </button>
+      <div class="relative">
+      <Transition
+        enter-from-class="translate-y-2 opacity-0"
+        enter-active-class="transition duration-200"
+        leave-active-class="transition duration-200"
+        leave-to-class="translate-y-2 opacity-0"
+      >
+        <div
+          v-if="chatPreview && !chatOpen"
+          :key="chatPreview.id"
+          class="absolute bottom-full right-0 z-40 mb-3 w-64 max-w-[calc(100vw-1.5rem)] cursor-pointer rounded-xl bg-slate-800 px-3 py-2 text-left text-sm shadow-xl ring-1 ring-white/10 hover:bg-slate-700"
+          role="status"
+          @click="emit('toggle-chat')"
+        >
+          <div class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate text-xs font-semibold text-brand-400">{{ chatPreview.name }}</span>
+            <button class="-mr-1 rounded-full p-0.5 text-slate-400 hover:bg-white/10 hover:text-white" title="Dismiss" @click.stop="emit('dismiss-preview')">
+              <Icon name="x" :size="14" />
+            </button>
+          </div>
+          <p class="line-clamp-2 break-words text-slate-100">{{ chatPreview.text }}</p>
+          <span class="absolute -bottom-1.5 right-4 size-3 rotate-45 bg-inherit" />
+        </div>
+      </Transition>
       <button
         class="relative inline-flex size-11 items-center justify-center rounded-full text-white hover:bg-white/10"
         :class="chatOpen && 'bg-white/15 text-brand-400'"
@@ -131,6 +156,7 @@ const fire = (event, ...args) => {
           {{ unread > 99 ? '99+' : unread }}
         </span>
       </button>
+      </div>
     </div>
   </div>
 </template>
