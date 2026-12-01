@@ -70,7 +70,7 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 - Raise hand, kept in the order hands were raised.
 - Floating emoji reactions.
 - Notification sounds when someone joins, a message arrives, or someone leaves. They are synthesized with the Web Audio API (no audio files) and can be turned off in **More options → Notification sounds**.
-- Refreshing the page (F5) rejoins you straight away with the same identity, name and host status.
+- Refreshing the page (F5) brings you back to the pre-join screen. Your identity, name, device choices and host status are kept.
 
 **Host controls**
 - Mute one participant or everyone.
@@ -255,7 +255,7 @@ Chat history exists only for the current session. It is deleted when everyone ha
 3. **The host ending the call for everyone.**
 4. **The hourly cleanup**, which removes chat for any room with no running LiveKit session.
 
-Refreshing the page doesn't clear the chat: LiveKit keeps an empty room open for about 20 seconds, so a reload does not count as everyone leaving.
+Refreshing the page doesn't clear the chat as long as someone else is still in the call. If you were alone, rejoin from the pre-join screen within about 20 seconds: LiveKit keeps an empty room open that long, so a quick reload does not count as everyone leaving.
 
 > [!NOTE]
 > These lifecycle rules intentionally replace the 24-hour auto-expiry described in the original product addendum (§5).

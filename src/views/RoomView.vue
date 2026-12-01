@@ -3,14 +3,14 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { DisconnectReason } from 'livekit-client'
 import { getRoom, fetchToken } from '../lib/rooms'
 import { isConfigured } from '../lib/supabase'
-import { isHostOf, markActive, clearActive, getActive } from '../composables/useGuest'
+import { isHostOf } from '../composables/useGuest'
 import PreJoin from '../components/PreJoin.vue'
 import MeetingRoom from '../components/MeetingRoom.vue'
 import AppFooter from '../components/AppFooter.vue'
 
 const props = defineProps({ code: { type: String, required: true } })
 
-const phase = ref('loading') // loading | notfound | ended | prejoin | joining | meeting | left | error
+const phase = ref('loading') // loading | notfound | ended | prejoin | meeting | left | error
 const room = ref(null)
 const session = ref(null)
 const busy = ref(false)
@@ -29,9 +29,7 @@ async function load() {
     if (!room.value) return (phase.value = 'notfound')
     document.title = `${room.value.title} — KongKow`
     if (!room.value.is_active) return (phase.value = 'ended')
-    // F5 di dalam room → langsung masuk lagi dengan preferensi yang sama
-    const active = getActive(props.code)
-    if (active) return onJoin(active)
+    // Selalu lewat Pre-Join, termasuk setelah refresh di dalam room.
     phase.value = 'prejoin'
   } catch {
     phase.value = 'error'
@@ -43,14 +41,11 @@ watch(() => props.code, load)
 async function onJoin(prefs) {
   busy.value = true
   joinError.value = ''
-  if (phase.value !== 'prejoin') phase.value = 'joining'
   try {
     const t = await fetchToken(props.code, prefs.name)
     session.value = { ...t, prefs }
-    markActive(props.code, prefs)
     phase.value = 'meeting'
   } catch (e) {
-    clearActive(props.code)
     if (e.status === 410) {
       endedMessage.value = e.message
       phase.value = 'ended'
@@ -66,7 +61,6 @@ async function onJoin(prefs) {
 function onLeft(reason) {
   session.value = null
   leftReason.value = reason
-  clearActive(props.code)
   phase.value = reason === DisconnectReason.ROOM_DELETED ? 'ended' : 'left'
 }
 
@@ -98,7 +92,6 @@ const leftMessage = computed(() => {
 
     <div v-else class="mx-auto w-full max-w-md flex-1 px-4 py-24 text-center">
       <p v-if="phase === 'loading'" class="text-slate-500">Checking room…</p>
-      <p v-else-if="phase === 'joining'" class="text-slate-500">Rejoining the call…</p>
 
       <template v-else-if="phase === 'notfound'">
         <h1 class="text-2xl text-slate-900">Room not found</h1>

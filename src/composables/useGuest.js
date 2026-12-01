@@ -101,12 +101,9 @@ export function forgetHostedRoom(code) {
   store.set(KEY_ROOMS, JSON.stringify(myRooms.value))
 }
 
-/** Penanda "sedang di dalam room" per tab — agar F5 langsung masuk lagi tanpa Pre-Join. */
-const activeKey = (code) => `kongkow_active_${code}`
-
 // LiveKit memutus koneksi sendiri saat pagehide/beforeunload (refresh/tutup tab).
-// Listener ini terdaftar saat app dimuat (sebelum LiveKit), sehingga disconnect akibat
-// reload tidak menghapus penanda sesi.
+// Listener ini terdaftar saat app dimuat (sebelum LiveKit), agar disconnect akibat
+// reload bisa dibedakan dari keluar biasa (mis. tidak membunyikan suara "leave").
 let unloading = false
 if (typeof window !== 'undefined') {
   const mark = () => (unloading = true)
@@ -115,21 +112,3 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pageshow', () => (unloading = false))
 }
 export const isUnloading = () => unloading
-export function markActive(code, prefs) {
-  try {
-    sessionStorage.setItem(activeKey(code), JSON.stringify(prefs))
-  } catch {}
-}
-export function clearActive(code) {
-  if (unloading) return
-  try {
-    sessionStorage.removeItem(activeKey(code))
-  } catch {}
-}
-export function getActive(code) {
-  try {
-    return JSON.parse(sessionStorage.getItem(activeKey(code)) || 'null')
-  } catch {
-    return null
-  }
-}
