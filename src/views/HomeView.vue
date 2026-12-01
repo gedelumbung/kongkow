@@ -9,6 +9,7 @@ import Modal from '../components/Modal.vue'
 import AppFooter from '../components/AppFooter.vue'
 import HeroIllustration from '../components/HeroIllustration.vue'
 import AccountButton from '../components/AccountButton.vue'
+import Spinner from '../components/Spinner.vue'
 import { needsNameInput } from '../composables/useAuth'
 
 const router = useRouter()
@@ -53,7 +54,7 @@ async function create() {
   busy.value = true
   try {
     const room = await createRoom({ title: title.value })
-    router.push({ name: 'room', params: { code: room.room_code } })
+    await router.push({ name: 'room', params: { code: room.room_code } })
   } catch (e) {
     toast(e.message, { type: 'error' })
   } finally {
@@ -137,7 +138,7 @@ function forget(r) {
           </label>
           <div class="flex flex-wrap items-center gap-2 pt-1">
             <button class="btn-primary" :disabled="!nameOk || busy">
-              <Icon name="video" :size="18" /> {{ busy ? 'Creating…' : 'Create KongKow Room' }}
+              <Spinner v-if="busy" /><Icon v-else name="video" :size="18" /> {{ busy ? 'Creating…' : 'Create KongKow Room' }}
             </button>
             <button type="button" class="btn-ghost" :disabled="!nameOk || busy" @click="openSchedule">
               <Icon name="calendar" :size="18" /> Schedule
@@ -222,7 +223,7 @@ function forget(r) {
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="btn-ghost" @click="scheduleOpen = false">Cancel</button>
-          <button class="btn-primary" :disabled="busy">{{ busy ? 'Saving…' : 'Save schedule' }}</button>
+          <button class="btn-primary" :disabled="busy"><Spinner v-if="busy" />{{ busy ? 'Saving…' : 'Save schedule' }}</button>
         </div>
       </form>
     </Modal>

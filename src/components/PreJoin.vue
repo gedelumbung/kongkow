@@ -9,6 +9,7 @@ import { initials } from '../lib/avatar'
 import Icon from './Icon.vue'
 import VideoTrack from './VideoTrack.vue'
 import AccountButton from './AccountButton.vue'
+import Spinner from './Spinner.vue'
 import { user, googleLoginEnabled, needsNameInput } from '../composables/useAuth'
 
 const props = defineProps({
@@ -199,7 +200,7 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
       <div class="relative aspect-video overflow-hidden rounded-2xl bg-slate-900 shadow-lg">
         <VideoTrack v-if="videoTrack" :track="videoTrack" mirror />
         <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300">
-          <span v-if="starting">Starting camera…</span>
+          <template v-if="starting"><Spinner :size="32" class="text-brand-400" /><span>Starting camera…</span></template>
           <span v-else>Camera is off</span>
           <span v-if="camError" class="px-6 text-center text-sm text-red-300">{{ camError }}</span>
         </div>
@@ -312,7 +313,7 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
           </label>
         </div>
         <button class="btn-primary w-full py-3 text-base sm:w-auto sm:px-10" :disabled="!canJoin">
-          {{ busy ? 'Connecting…' : 'Join now' }}
+          <Spinner v-if="busy" />{{ busy ? 'Connecting…' : 'Join now' }}
         </button>
         <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
       </form>

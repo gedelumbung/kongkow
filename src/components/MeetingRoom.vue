@@ -18,6 +18,7 @@ import ParticipantsPanel from './ParticipantsPanel.vue'
 import ReactionsLayer from './ReactionsLayer.vue'
 import SettingsModal from './SettingsModal.vue'
 import PipView from './PipView.vue'
+import Spinner from './Spinner.vue'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -311,8 +312,8 @@ onBeforeUnmount(() => {
           <span class="whitespace-nowrap font-medium">You're presenting</span>
           <button class="rounded-full bg-red-600 px-2.5 py-0.5 font-medium text-white hover:bg-red-500" @click="meeting.stopScreenShare()">Stop</button>
         </div>
-        <span v-if="meeting.state.value === 'reconnecting'" class="rounded-full bg-amber-500/20 px-3 py-1 text-amber-300">Reconnecting…</span>
-        <span v-if="meeting.state.value === 'connecting'" class="rounded-full bg-white/10 px-3 py-1 text-slate-300">Connecting…</span>
+        <span v-if="meeting.state.value === 'reconnecting'" class="flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-amber-300"><Spinner :size="13" />Reconnecting…</span>
+        <span v-if="meeting.state.value === 'connecting'" class="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-slate-300"><Spinner :size="13" />Connecting…</span>
         <button class="rounded-full p-2 text-slate-300 hover:bg-white/10 sm:hidden" title="Copy link" @click="copyLink"><Icon name="link" :size="18" /></button>
       </div>
     </div>

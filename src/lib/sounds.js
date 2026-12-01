@@ -47,7 +47,7 @@ export function unlockOnFirstGesture() {
   return once
 }
 
-function tone(c, freq, start, duration, { type = 'sine', gain = 0.14 } = {}) {
+function tone(c, freq, start, duration, { type = 'sine', gain = 0.34 } = {}) {
   const osc = c.createOscillator()
   const amp = c.createGain()
   osc.type = type
@@ -92,9 +92,9 @@ export const playLeave = () =>
 
 export const playMessage = () =>
   play('message', [
-    [1046.5, 0, 0.1, { type: 'triangle', gain: 0.11 }], // C6
-    [1567.98, 0.06, 0.16, { type: 'triangle', gain: 0.09 }], // G6
+    [1046.5, 0, 0.12, { type: 'triangle', gain: 0.3 }], // C6
+    [1567.98, 0.07, 0.2, { type: 'triangle', gain: 0.26 }], // G6
   ])
 
 /** Short preview when the user turns sounds back on. */
-export const previewSound = () => play('preview', [[880, 0, 0.18, { type: 'triangle', gain: 0.1 }]], { force: true })
+export const previewSound = () => play('preview', [[880, 0, 0.2, { type: 'triangle', gain: 0.3 }]], { force: true })

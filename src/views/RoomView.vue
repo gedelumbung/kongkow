@@ -7,6 +7,7 @@ import { isHostOf } from '../composables/useGuest'
 import PreJoin from '../components/PreJoin.vue'
 import MeetingRoom from '../components/MeetingRoom.vue'
 import AppFooter from '../components/AppFooter.vue'
+import Spinner from '../components/Spinner.vue'
 
 const props = defineProps({ code: { type: String, required: true } })
 
@@ -91,7 +92,10 @@ const leftMessage = computed(() => {
     <PreJoin v-if="phase === 'prejoin'" class="w-full flex-1" :room="room" :busy="busy" :error="joinError" :is-host="hasHostSecret" @join="onJoin" />
 
     <div v-else class="mx-auto w-full max-w-md flex-1 px-4 py-24 text-center">
-      <p v-if="phase === 'loading'" class="text-slate-500">Checking room…</p>
+      <div v-if="phase === 'loading'" class="flex flex-col items-center gap-3 text-slate-500">
+        <Spinner :size="36" class="text-brand-600" />
+        <p>Checking room…</p>
+      </div>
 
       <template v-else-if="phase === 'notfound'">
         <h1 class="text-2xl text-slate-900">Room not found</h1>
