@@ -11,7 +11,8 @@ import VideoTrack from './VideoTrack.vue'
 import AccountButton from './AccountButton.vue'
 import Spinner from './Spinner.vue'
 import AddToCalendar from './AddToCalendar.vue'
-import { BG_MODES, backgroundMode, backgroundSupported, applyBackground } from '../lib/background'
+import { backgroundMode, backgroundSupported, applyBackground, backgroundLabel } from '../lib/background'
+import BackgroundPicker from './BackgroundPicker.vue'
 import { toast } from '../lib/toast'
 import { user, googleLoginEnabled, needsNameInput } from '../composables/useAuth'
 
@@ -49,7 +50,7 @@ const bgBusy = ref(false)
 const upcoming = computed(() => props.room.scheduled_at && new Date(props.room.scheduled_at) > new Date())
 
 async function setBackground(mode) {
-  bgMenu.value = false
+  if (mode === backgroundMode.value) return
   const prev = backgroundMode.value
   backgroundMode.value = mode
   if (!videoTrack.value) return
@@ -58,7 +59,7 @@ async function setBackground(mode) {
     await applyBackground(videoTrack.value, mode)
   } catch (e) {
     backgroundMode.value = prev
-    toast(e.message || 'Could not apply background blur', { type: 'error' })
+    toast(e.message || 'Could not apply the background', { type: 'error' })
   } finally {
     bgBusy.value = false
   }
@@ -245,24 +246,20 @@ const deviceLabel = (d, i, kind) => d.label || `${kind} ${i + 1}`
             type="button"
             class="flex size-10 items-center justify-center rounded-full text-white transition"
             :class="backgroundMode !== 'off' ? 'bg-brand-400 text-ink!' : 'bg-black/40 hover:bg-black/60'"
-            title="Background blur"
+            :title="backgroundMode === 'off' ? 'Backgrounds and effects' : `Background: ${backgroundLabel(backgroundMode)}`"
             @click="bgMenu = !bgMenu"
           >
             <Spinner v-if="bgBusy" :size="18" />
             <Icon v-else name="sparkles" :size="18" />
           </button>
-          <div v-if="bgMenu" class="absolute right-0 top-12 z-10 w-44 overflow-hidden rounded-xl bg-white py-1 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
-            <p class="px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-slate-400">Background</p>
-            <button
-              v-for="m in BG_MODES"
-              :key="m.id"
-              type="button"
-              class="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-slate-50"
-              @click="setBackground(m.id)"
-            >
-              {{ m.label }} <Icon v-if="backgroundMode === m.id" name="check" :size="16" class="text-brand-700" />
-            </button>
+        </div>
+        <div v-if="bgMenu && canBlur && camOn" class="absolute right-3 top-16 z-10 max-h-[calc(100%-5rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl bg-white p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200" @click.stop>
+          <div class="mb-2 flex items-center justify-between">
+            <p class="text-xs font-medium uppercase tracking-wide text-slate-400">Backgrounds</p>
+            <button type="button" class="rounded-full p-1 text-slate-400 hover:bg-slate-100" aria-label="Close" @click="bgMenu = false"><Icon name="x" :size="14" /></button>
           </div>
+          <BackgroundPicker :busy="bgBusy" @select="setBackground" />
+          <p class="mt-2 text-[11px] text-slate-400">Uploaded images stay in this browser.</p>
         </div>
 
         <!-- Mic level -->

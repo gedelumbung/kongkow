@@ -55,7 +55,7 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 - Camera preview and a live microphone level meter.
 - Pickers for microphone, camera and speaker.
 - Mic and camera switches for how you join. Your name and device choices are remembered.
-- Background blur (slight or strong), previewed before joining.
+- Background effects, previewed before joining: slight or strong blur, built-in backgrounds (office, living room, library, beach, aurora, dusk), or your own image. Uploaded images are stored only in your browser (IndexedDB), up to 6, and never sent to the server.
 - See who is already in the call ("Raka and Nadia are in this call"), with the host marked. The list refreshes every few seconds.
 
 **In the call**
@@ -69,7 +69,7 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
   - One presenter at a time, with a confirmation step before taking over from the current presenter.
 - Layouts: **Auto**, **Tiled** (presentations shown as tiles), **Spotlight** and **Sidebar**, under **More options → Change layout**. The choice is remembered per browser.
 - Picture-in-picture window (Chrome/Edge) at any time from **More options**, and automatically while you present.
-- Background blur in **More options → Settings & background**. It runs on your device with [`@livekit/track-processors`](https://github.com/livekit/track-processors-js); the model is loaded only when blur is first turned on.
+- Background blur or image in **More options → Settings & background**. It runs on your device with [`@livekit/track-processors`](https://github.com/livekit/track-processors-js); the model is loaded only when an effect is first turned on. The last choice is remembered for the next call.
 - Chat with clickable links and an unread badge. The host can pin a message for everyone.
 - **Activities** panel:
   - **Polls**: the host starts a poll; everyone votes and sees live results. The host can end or delete it.

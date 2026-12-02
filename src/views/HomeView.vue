@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { createRoom, parseRoomInput, inviteLink, DEFAULT_TITLE } from '../lib/rooms'
+import { createRoom, inviteLink, DEFAULT_TITLE } from '../lib/rooms'
 import { displayName, myRooms, forgetHostedRoom, NAME_MAX } from '../composables/useGuest'
 import { toast } from '../lib/toast'
 import Icon from '../components/Icon.vue'
@@ -12,13 +12,13 @@ import AccountButton from '../components/AccountButton.vue'
 import Spinner from '../components/Spinner.vue'
 import AddToCalendar from '../components/AddToCalendar.vue'
 import UsageCard from '../components/UsageCard.vue'
-import { needsNameInput } from '../composables/useAuth'
+import { needsNameInput, accountAvatar, user, signOut } from '../composables/useAuth'
+import { initials, avatarColor } from '../lib/avatar'
 
 const router = useRouter()
 
 const name = displayName // alias lokal agar bisa dipakai v-model
 const title = ref('')
-const joinInput = ref('')
 const busy = ref(false)
 const scheduleOpen = ref(false)
 const createdRoom = ref(null)
@@ -34,7 +34,6 @@ function defaultForm() {
 }
 
 const nameOk = computed(() => displayName.value.trim().length > 0)
-const joinCode = computed(() => parseRoomInput(joinInput.value))
 const fmtClock = computed(() =>
   now.value.toLocaleString('en-US', { hour: '2-digit', minute: '2-digit', weekday: 'long', day: 'numeric', month: 'long' }),
 )
@@ -87,10 +86,6 @@ async function submitSchedule() {
   }
 }
 
-function join() {
-  if (joinCode.value) router.push({ name: 'room', params: { code: joinCode.value } })
-}
-
 async function copy(code) {
   try {
     await navigator.clipboard.writeText(inviteLink(code))
@@ -133,7 +128,17 @@ function forget(r) {
             <span class="mb-1 block text-sm font-medium text-slate-700">Your name</span>
             <input v-model="name" class="input" :maxlength="NAME_MAX" placeholder="Display name" autocomplete="name" required />
           </label>
-          <p v-else-if="name" class="text-sm text-slate-600">Joining as <b class="font-medium text-slate-900">{{ name }}</b></p>
+          <div v-else-if="name" class="flex items-center gap-3 rounded-xl bg-brand-50 p-3 ring-1 ring-brand-100">
+            <img v-if="accountAvatar" :src="accountAvatar" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-full" />
+            <span v-else class="flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-medium text-white" :style="{ backgroundColor: avatarColor(name) }">{{ initials(name) }}</span>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs text-slate-500">You'll appear in meetings as</p>
+              <p class="truncate font-semibold text-slate-900">{{ name }}</p>
+            </div>
+            <button v-if="user" type="button" class="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100" @click="signOut">
+              Not you?
+            </button>
+          </div>
           <label class="block">
             <span class="mb-1 block text-sm font-medium text-slate-700">Room title <span class="font-normal text-slate-400">(optional)</span></span>
             <input v-model="title" class="input" maxlength="150" :placeholder="DEFAULT_TITLE" />
@@ -148,17 +153,8 @@ function forget(r) {
           </div>
         </form>
 
-        <div class="my-8 flex max-w-md items-center gap-3 text-xs text-slate-400">
-          <div class="h-px flex-1 bg-slate-200" /> or join a room <div class="h-px flex-1 bg-slate-200" />
-        </div>
 
-        <form class="flex max-w-md gap-2" @submit.prevent="join">
-          <input v-model="joinInput" class="input" placeholder="Code (abc-defg-hij) or link" aria-label="Room code" />
-          <button class="btn-outline shrink-0" :disabled="!joinCode">Join</button>
-        </form>
-        <p v-if="joinInput && !joinCode" class="mt-2 text-xs text-slate-500">Code format: abc-defg-hij</p>
-
-        <div class="mt-10 border-t border-slate-200 pt-4 text-sm text-slate-500">
+        <div class="mt-10 max-w-md border-t border-slate-200 pt-4 text-sm text-slate-500">
           <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">Ctrl/⌘ + D</kbd> toggle mic ·
           <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">Ctrl/⌘ + E</kbd> toggle camera
         </div>

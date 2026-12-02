@@ -4,7 +4,8 @@ import { Room } from 'livekit-client'
 import { toast } from '../lib/toast'
 import Modal from './Modal.vue'
 import Spinner from './Spinner.vue'
-import { BG_MODES, backgroundMode, backgroundSupported } from '../lib/background'
+import { backgroundMode, backgroundSupported } from '../lib/background'
+import BackgroundPicker from './BackgroundPicker.vue'
 
 const props = defineProps({
   room: { type: Object, required: true },
@@ -19,7 +20,7 @@ async function changeBackground(mode) {
   try {
     await props.setBackground(mode)
   } catch (e) {
-    toast(e.message || 'Could not apply background blur', { type: 'error' })
+    toast(e.message || 'Could not apply the background', { type: 'error' })
   } finally {
     bgBusy.value = false
   }
@@ -56,20 +57,8 @@ async function change(kind, id) {
     <div class="space-y-4">
       <div v-if="canBlur">
         <span class="mb-1 flex items-center gap-2 text-sm text-slate-300">Background <Spinner v-if="bgBusy" :size="14" /></span>
-        <div class="grid grid-cols-3 gap-2">
-          <button
-            v-for="m in BG_MODES"
-            :key="m.id"
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm ring-1 transition"
-            :class="backgroundMode === m.id ? 'bg-brand-400/15 text-brand-400 ring-brand-400' : 'text-slate-200 ring-white/10 hover:bg-white/5'"
-            :disabled="bgBusy"
-            @click="changeBackground(m.id)"
-          >
-            {{ m.label }}
-          </button>
-        </div>
-        <p class="mt-1 text-xs text-slate-500">Applies to your camera. Blur runs on your device, so it uses more CPU.</p>
+        <BackgroundPicker dark :busy="bgBusy" @select="changeBackground" />
+        <p class="mt-2 text-xs text-slate-500">Applies to your camera and runs on your device, so it uses more CPU. Uploaded images stay in this browser.</p>
       </div>
       <template v-for="k in KINDS" :key="k.kind">
         <label v-if="devices[k.kind]?.length" class="block">
