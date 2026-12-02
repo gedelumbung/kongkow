@@ -185,6 +185,18 @@ npx netlify dev        # http://localhost:8888 (Vite + Functions under /api/*)
 | `LIVEKIT_URL` | Functions | `wss://<project>.livekit.cloud`, or your self-hosted `wss://` URL |
 | `LIVEKIT_API_KEY` | Functions | LiveKit API key |
 | `LIVEKIT_API_SECRET` | Functions | LiveKit API secret |
+| `LIVEKIT_MONTHLY_MINUTES` | Functions | Optional. Your LiveKit plan's monthly participant-minute limit. When set, the home page shows minutes left. |
+| `LIVEKIT_BILLING_DAY` | Functions | Optional. Day of the month (1–28, UTC) your billing period resets. Default `1`. |
+| `LIVEKIT_PROJECT_ID` | Functions | Optional. LiveKit Cloud project ID (`p_…`, from the dashboard URL). Enables the Analytics API, which LiveKit offers only on the Scale plan and above. |
+
+### LiveKit usage estimate
+
+LiveKit has no API that returns the quota you have left, so `GET /api/usage` estimates the participant-minutes used in the current billing period, and the home page shows it:
+
+- **With `LIVEKIT_PROJECT_ID` on a Scale plan or above:** the last 7 days come from the [LiveKit Cloud Analytics API](https://docs.livekit.io/home/cloud/analytics-api/) (billable `connectionMinutes` per session). That API only serves the last 7 days, so older days in the period come from KongKow's join log.
+- **Otherwise:** everything comes from KongKow's join log (`room_participants.joined_at` → `left_at`). Register `https://<your-site>/api/livekit-webhook` in LiveKit Cloud → Settings → Webhooks so `left_at` gets filled. Rows without `left_at` count until now if the person is still in the call, or as 30 minutes otherwise.
+
+It is an estimate. Check LiveKit Cloud → Billing for the exact number. The result is cached for 5 minutes, and the card is visible to every visitor of the home page.
 
 > [!WARNING]
 > Never add the `VITE_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET`. Vite bundles every `VITE_*` variable into the public JavaScript. `.env` is git-ignored and must never be committed.
@@ -299,6 +311,7 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 | `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. |
 | `POST /api/end-room` | `room_code`, `host_secret` | Host only. Disconnects everyone and clears the chat. The room link stays valid. |
 | `POST /api/livekit-webhook` | *(sent by LiveKit)* | Records `left_at`. On `room_finished` it clears the chat. |
+| `GET /api/usage` | *(none)* | Estimated LiveKit participant-minutes in the current billing period. Returns `{ period_start, period_end, used_minutes, limit_minutes, remaining_minutes, source, open_estimated, updated_at }`. See [LiveKit usage estimate](#livekit-usage-estimate). |
 | `cleanup-rooms` | *(scheduled, hourly)* | Clears chat of finished sessions and deletes rooms unused for more than one year. |
 
 ---

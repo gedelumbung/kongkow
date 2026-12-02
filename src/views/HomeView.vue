@@ -11,6 +11,7 @@ import HeroIllustration from '../components/HeroIllustration.vue'
 import AccountButton from '../components/AccountButton.vue'
 import Spinner from '../components/Spinner.vue'
 import AddToCalendar from '../components/AddToCalendar.vue'
+import UsageCard from '../components/UsageCard.vue'
 import { needsNameInput } from '../composables/useAuth'
 
 const router = useRouter()
@@ -161,6 +162,8 @@ function forget(r) {
           <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">Ctrl/⌘ + D</kbd> toggle mic ·
           <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">Ctrl/⌘ + E</kbd> toggle camera
         </div>
+
+        <UsageCard />
       </section>
 
       <section v-if="sortedRooms.length" class="self-start rounded-2xl bg-slate-50 p-5 ring-1 ring-slate-200 sm:p-6">
