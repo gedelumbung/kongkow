@@ -214,14 +214,14 @@ Only one config is active at a time. The choice is stored in Supabase (`app_sett
 - **Usage** on the home page and on `/admin` is counted per project.
 - **Webhooks:** register the same `https://<your-site>/api/livekit-webhook` URL in every LiveKit project. The signature is checked against all configured keys.
 
-### LiveKit usage estimate
+### LiveKit quota status
 
-LiveKit has no API that returns the quota you have left, so `GET /api/usage` estimates the participant-minutes used in the current billing period, and the home page shows it:
+LiveKit has no API that returns the quota you have left. KongKow checks it in two ways:
 
-- **With `LIVEKIT_PROJECT_ID` on a Scale plan or above:** the last 7 days come from the [LiveKit Cloud Analytics API](https://docs.livekit.io/home/cloud/analytics-api/) (billable `connectionMinutes` per session). That API only serves the last 7 days, so older days in the period come from KongKow's join log.
-- **Otherwise:** everything comes from KongKow's join log (`room_participants.joined_at` → `left_at`). Register `https://<your-site>/api/livekit-webhook` in LiveKit Cloud → Settings → Webhooks so `left_at` gets filled. Rows without `left_at` count until now if the person is still in the call, or as 30 minutes otherwise.
+- **Test join.** The server calls LiveKit's `/rtc/validate` endpoint with a short-lived join token. It opens no session and uses no minutes. When a project is out of minutes, LiveKit rejects the token ("connection minutes limit exceeded").
+- **Estimate (on `/admin` only).** Participant-minutes in the current billing period, from the [LiveKit Cloud Analytics API](https://docs.livekit.io/home/cloud/analytics-api/) when `LIVEKIT_PROJECT_ID` is set on a Scale plan or above, otherwise from KongKow's join log. When it reaches `LIVEKIT_MONTHLY_MINUTES`, the config is marked as used up. Register `https://<your-site>/api/livekit-webhook` in LiveKit Cloud → Settings → Webhooks so the join log gets `left_at`.
 
-It is an estimate. Check LiveKit Cloud → Billing for the exact number. The result is cached for 5 minutes, and the card is visible to every visitor of the home page.
+The home page shows the active config, its masked API key, its host and whether it still has quota, from `GET /api/livekit-status` (cached for 1 minute).
 
 > [!WARNING]
 > Never add the `VITE_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET`. Vite bundles every `VITE_*` variable into the public JavaScript. `.env` is git-ignored and must never be committed.
@@ -336,8 +336,8 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 | `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. |
 | `POST /api/end-room` | `room_code`, `host_secret` | Host only. Disconnects everyone and clears the chat. The room link stays valid. |
 | `POST /api/livekit-webhook` | *(sent by LiveKit)* | Records `left_at`. On `room_finished` it clears the chat. |
-| `POST /api/admin` | `password`, `action`, `id?` | Admin only (`ADMIN_PASSWORD`). `action` is `status` (configs, connection check and usage) or `activate` (make config `id` the active one). |
-| `GET /api/usage` | *(none)* | Estimated LiveKit participant-minutes in the current billing period, for the active config. Returns `{ config_id, period_start, period_end, used_minutes, limit_minutes, remaining_minutes, source, open_estimated, updated_at }`. See [LiveKit usage estimate](#livekit-usage-estimate). |
+| `POST /api/admin` | `password`, `action`, `id?` | Admin only (`ADMIN_PASSWORD`). `action` is `status` (configs, connection check, test join and quota) or `activate` (make config `id` the active one). |
+| `GET /api/livekit-status` | *(none)* | The active LiveKit config for the home page. Returns `{ label, host, api_key, quota }`, where `api_key` is masked and `quota` is `available`, `exhausted` or `unknown`. See [LiveKit quota status](#livekit-quota-status). |
 | `cleanup-rooms` | *(scheduled, hourly)* | Clears chat of finished sessions and deletes rooms unused for more than one year. |
 
 ---

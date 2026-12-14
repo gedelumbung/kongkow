@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { api } from '../lib/rooms'
 import { toast } from '../lib/toast'
 import Spinner from '../components/Spinner.vue'
@@ -67,6 +67,9 @@ function state(cfg) {
   if (cfg.quota === 'ok') return { text: 'Ready', class: 'bg-emerald-50 text-emerald-700' }
   return { text: 'Unknown', class: 'bg-slate-100 text-slate-600', detail: cfg.join?.message }
 }
+/** Config aktif paling atas, sisanya sesuai urutan slot. */
+const sortedConfigs = computed(() => [...(data.value?.configs || [])].sort((a, b) => b.active - a.active || a.id - b.id))
+
 onMounted(load)
 </script>
 
@@ -116,7 +119,7 @@ onMounted(load)
 
       <ul class="mt-6 space-y-3">
         <li
-          v-for="cfg in data.configs"
+          v-for="cfg in sortedConfigs"
           :key="cfg.id"
           class="rounded-xl p-4"
           :class="[
