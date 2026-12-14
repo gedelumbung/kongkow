@@ -221,7 +221,7 @@ LiveKit has no API that returns the quota you have left. KongKow checks it in tw
 - **Test join.** The server calls LiveKit's `/rtc/validate` endpoint with a short-lived join token. It opens no session and uses no minutes. When a project is out of minutes, LiveKit rejects the token ("connection minutes limit exceeded").
 - **Estimate (on `/admin` only).** Participant-minutes in the current billing period, from the [LiveKit Cloud Analytics API](https://docs.livekit.io/home/cloud/analytics-api/) when `LIVEKIT_PROJECT_ID` is set on a Scale plan or above, otherwise from KongKow's join log. When it reaches `LIVEKIT_MONTHLY_MINUTES`, the config is marked as used up. Register `https://<your-site>/api/livekit-webhook` in LiveKit Cloud → Settings → Webhooks so the join log gets `left_at`.
 
-The home page shows the active config, its masked API key, its host and whether it still has quota, from `GET /api/livekit-status` (cached for 1 minute).
+The home page shows the active config, its masked API key, its host and whether it still has quota, from `GET /api/livekit-status` (the quota check is cached for 1 minute per config; the active config is read on every request).
 
 > [!WARNING]
 > Never add the `VITE_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET`. Vite bundles every `VITE_*` variable into the public JavaScript. `.env` is git-ignored and must never be committed.

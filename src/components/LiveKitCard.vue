@@ -1,17 +1,25 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 
 /** Config LiveKit yang sedang aktif dan apakah kuotanya masih ada (dari /api/livekit-status). Disembunyikan kalau gagal dimuat. */
 const status = ref(null)
 
-onMounted(async () => {
+async function load() {
   try {
-    const res = await fetch('/api/livekit-status')
+    const res = await fetch('/api/livekit-status', { cache: 'no-store' })
     if (res.ok) status.value = await res.json()
   } catch {
     // diam saja: kartu ini hanya informasi tambahan
   }
+}
+// Muat ulang saat tab kembali dilihat, mis. setelah switch config di /admin
+const onVisible = () => document.visibilityState === 'visible' && load()
+
+onMounted(() => {
+  load()
+  document.addEventListener('visibilitychange', onVisible)
 })
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
 const BADGE = {
   available: { text: 'Quota available', class: 'bg-emerald-50 text-emerald-700 ring-emerald-200', dot: 'bg-emerald-500' },
