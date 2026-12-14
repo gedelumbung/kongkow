@@ -128,6 +128,7 @@ onMounted(load)
                 <span v-if="cfg.active" class="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Active</span>
               </h2>
               <p class="truncate text-xs text-slate-500">{{ cfg.host || '—' }}</p>
+              <p class="truncate font-mono text-xs text-slate-500">{{ cfg.api_key || 'No API key' }}</p>
             </div>
             <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium" :class="state(cfg).class">{{ state(cfg).text }}</span>
           </div>
