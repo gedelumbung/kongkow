@@ -33,10 +33,11 @@ async function load() {
 async function activate(cfg) {
   const current = data.value.configs.find((c) => c.active)
   const live = current?.health?.live_rooms || 0
+  const used = cfg.quota === 'exhausted' ? `\n\nWarning: ${label(cfg)} looks out of quota.` : ''
   const warn = live
     ? `\n\n${live} room(s) are live on the current config. They stay there until they end; only new calls use ${label(cfg)}.`
     : ''
-  if (!confirm(`Use ${label(cfg)} (${cfg.host}) for new calls? The other configs will be disabled.${warn}`)) return
+  if (!confirm(`Use ${label(cfg)} (${cfg.host}) for new calls? The other configs will be disabled.${used}${warn}`)) return
   switching.value = cfg.id
   try {
     data.value = await call('activate', { id: cfg.id })
@@ -54,6 +55,11 @@ function logout() {
   data.value = null
 }
 
+const QUOTA = {
+  exhausted: { text: 'Quota used up', class: 'bg-red-100 text-red-800' },
+  low: { text: 'Almost used up', class: 'bg-amber-100 text-amber-800' },
+  ok: { text: 'Has quota', class: 'bg-emerald-100 text-emerald-800' },
+}
 const label = (cfg) => (cfg.id === 0 ? 'Default config' : `Config #${cfg.id}`)
 const envName = (cfg, base) => `${base}${cfg.env_suffix}`
 const fmt = (n) => Number(n).toLocaleString('en-US')
@@ -118,6 +124,9 @@ onMounted(load)
                 <h2 class="font-semibold text-slate-900">{{ label(cfg) }}</h2>
                 <span v-if="cfg.active" class="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Active</span>
                 <span v-else class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Disabled</span>
+                <span v-if="QUOTA[cfg.quota]" class="rounded-full px-2 py-0.5 text-xs font-medium" :class="QUOTA[cfg.quota].class">
+                  {{ QUOTA[cfg.quota].text }}
+                </span>
               </div>
               <p class="mt-0.5 truncate text-sm text-slate-600">{{ cfg.host || '—' }}</p>
             </div>
@@ -143,6 +152,15 @@ onMounted(load)
               </span>
               <span v-else class="text-red-600">{{ cfg.health.error }}</span>
             </dd>
+            <template v-if="cfg.join">
+              <dt class="text-slate-500">New calls</dt>
+              <dd>
+                <span v-if="cfg.join.ok" class="text-emerald-700">Accepted</span>
+                <span v-else class="text-red-600">
+                  Rejected<template v-if="cfg.join.status"> ({{ cfg.join.status }})</template>: {{ cfg.join.message }}
+                </span>
+              </dd>
+            </template>
           </dl>
 
           <div v-if="cfg.usage && !cfg.usage.error" class="mt-3 border-t border-slate-100 pt-3 text-sm">
@@ -162,6 +180,7 @@ onMounted(load)
       </ul>
 
       <p class="mt-6 text-xs text-slate-500">
+        “Quota used up” means LiveKit rejected a test join, or the estimate reached <code>LIVEKIT_MONTHLY_MINUTES</code>.
         Usage is KongKow's own estimate, cached for 5 minutes. LiveKit Cloud → Billing has the exact numbers.
       </p>
     </template>

@@ -2,15 +2,17 @@
  * POST /api/admin   (halaman /admin)
  * Body: { password, action: 'status' | 'activate', id? }
  *
- * status   → semua config LiveKit dari env, mana yang aktif, cek koneksi, dan perkiraan pemakaian.
+ * status   → semua config LiveKit dari env, mana yang aktif, cek koneksi, cek join, perkiraan pemakaian,
+ *            dan kesimpulan kuota (quota: 'ok' | 'low' | 'exhausted' | 'unknown').
  * activate → jadikan config `id` satu-satunya yang dipakai untuk sesi baru.
  *
  * Dilindungi ADMIN_PASSWORD (env Netlify). Tanpa env itu, endpoint ini mati.
  * API secret tidak pernah dikirim ke browser.
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { AccessToken } from 'livekit-server-sdk'
 import { handler, readJson, json, HttpError } from '../lib/common.js'
-import { livekitConfigs, activeConfig, setActiveConfig, roomService } from '../lib/livekit.js'
+import { livekitConfigs, activeConfig, setActiveConfig, roomService, livekitHttpUrl } from '../lib/livekit.js'
 import { usageFor } from '../lib/usage.js'
 
 const digest = (s) => createHash('sha256').update(String(s), 'utf8').digest()
@@ -44,13 +46,48 @@ async function check(cfg) {
   }
 }
 
+/**
+ * Apakah project ini masih menerima peserta baru? Memanggil /rtc/validate dengan token join percobaan,
+ * endpoint yang sama yang dipakai livekit-client untuk mencari tahu kenapa koneksi ditolak.
+ * Tidak membuka sesi, jadi tidak memakan menit.
+ */
+async function probeJoin(cfg) {
+  const at = new AccessToken(cfg.apiKey, cfg.apiSecret, { identity: 'kongkow-admin-probe', ttl: '1m' })
+  at.addGrant({ roomJoin: true, room: 'kongkow-admin-probe', canPublish: false, canSubscribe: false })
+  const url = new URL(livekitHttpUrl(cfg))
+  url.pathname = `${url.pathname.replace(/\/$/, '')}/rtc/validate`
+  url.searchParams.set('access_token', await at.toJwt())
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const text = (await res.text()).trim().slice(0, 300)
+    if (res.ok) return { ok: true }
+    // Room belum ada (auto-create dimatikan) bukan berarti kuota habis
+    if (res.status === 404 && text.includes('room does not exist')) return { ok: true }
+    return { ok: false, status: res.status, message: text || res.statusText }
+  } catch (e) {
+    return { ok: false, status: 0, message: e?.message || 'Unreachable' }
+  }
+}
+
+/** Kesimpulan kuota dari cek join + perkiraan pemakaian. */
+function quotaState(health, join, usage) {
+  if (!health.ok) return 'unknown' // key salah / tidak terjangkau: tidak bisa disimpulkan
+  if (join && !join.ok && join.status >= 400 && join.status < 500) return 'exhausted'
+  if (usage?.limit_minutes) {
+    if (usage.remaining_minutes <= 0) return 'exhausted'
+    if (usage.used_minutes / usage.limit_minutes >= 0.9) return 'low'
+  }
+  return join?.ok ? 'ok' : 'unknown'
+}
+
 async function status() {
   const all = livekitConfigs()
   const active = all.some((c) => c.complete) ? await activeConfig() : null
   const configs = await Promise.all(
     all.map(async (cfg) => {
-      const [health, usage] = await Promise.all([
+      const [health, join, usage] = await Promise.all([
         check(cfg),
+        cfg.complete ? probeJoin(cfg) : null,
         cfg.complete ? usageFor(cfg).catch((e) => ({ error: e?.message })) : null,
       ])
       return {
@@ -63,7 +100,9 @@ async function status() {
         project_id: cfg.projectId,
         active: cfg.id === active?.id,
         health,
+        join,
         usage,
+        quota: quotaState(health, join, usage?.error ? null : usage),
       }
     }),
   )
