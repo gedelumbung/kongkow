@@ -130,6 +130,7 @@ The frontend never receives LiveKit credentials. It gets a short-lived JWT and t
    | `001_init.sql` | Tables, row-level security, column grants and RPCs |
    | `002_grant_service_role.sql` | Explicit grants for `service_role`, which newer projects need |
    | `003_permanent_links.sql` | Reopens rooms that were closed by the old 24-hour expiry rule |
+   | `004_livekit_configs.sql` | Settings table for the active LiveKit config, and per-config usage tracking |
 
 3. In **Project Settings → API Keys**, copy:
    - the **Project URL**
@@ -188,6 +189,30 @@ npx netlify dev        # http://localhost:8888 (Vite + Functions under /api/*)
 | `LIVEKIT_MONTHLY_MINUTES` | Functions | Optional. Your LiveKit plan's monthly participant-minute limit. When set, the home page shows minutes left. |
 | `LIVEKIT_BILLING_DAY` | Functions | Optional. Day of the month (1–28, UTC) your billing period resets. Default `1`. |
 | `LIVEKIT_PROJECT_ID` | Functions | Optional. LiveKit Cloud project ID (`p_…`, from the dashboard URL). Enables the Analytics API, which LiveKit offers only on the Scale plan and above. |
+| `LIVEKIT_*_1` … `LIVEKIT_*_9` | Functions | Optional. Extra LiveKit projects to switch between at `/admin`. See [Multiple LiveKit projects](#multiple-livekit-projects). |
+| `ADMIN_PASSWORD` | Functions | Optional. Password for the `/admin` page. The page is disabled when it is empty. |
+
+### Multiple LiveKit projects
+
+When one LiveKit project runs out of free minutes, you can move new calls to another project without redeploying.
+
+1. Run `004_livekit_configs.sql`.
+2. In Netlify, add each extra project with a numeric suffix, then redeploy once:
+
+   | Slot | Variables |
+   |---|---|
+   | Default | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
+   | 1 to 9 | `LIVEKIT_URL_1`, `LIVEKIT_API_KEY_1`, `LIVEKIT_API_SECRET_1`, and so on |
+
+   Each slot can also have its own `LIVEKIT_PROJECT_ID_N`, `LIVEKIT_MONTHLY_MINUTES_N` and `LIVEKIT_BILLING_DAY_N`. When the last two are empty, the unsuffixed values apply.
+3. Set `ADMIN_PASSWORD`, open `https://<your-site>/admin` and click **Activate** on a config.
+
+Only one config is active at a time. The choice is stored in Supabase (`app_settings`) and reaches every function within about 10 seconds. API secrets are never sent to the browser.
+
+- **New calls** use the active config.
+- **Calls already running** stay on the project where their participants are, so a switch never splits a meeting. People who join such a call later are sent to the same project.
+- **Usage** on the home page and on `/admin` is counted per project.
+- **Webhooks:** register the same `https://<your-site>/api/livekit-webhook` URL in every LiveKit project. The signature is checked against all configured keys.
 
 ### LiveKit usage estimate
 
@@ -311,7 +336,8 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 | `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. |
 | `POST /api/end-room` | `room_code`, `host_secret` | Host only. Disconnects everyone and clears the chat. The room link stays valid. |
 | `POST /api/livekit-webhook` | *(sent by LiveKit)* | Records `left_at`. On `room_finished` it clears the chat. |
-| `GET /api/usage` | *(none)* | Estimated LiveKit participant-minutes in the current billing period. Returns `{ period_start, period_end, used_minutes, limit_minutes, remaining_minutes, source, open_estimated, updated_at }`. See [LiveKit usage estimate](#livekit-usage-estimate). |
+| `POST /api/admin` | `password`, `action`, `id?` | Admin only (`ADMIN_PASSWORD`). `action` is `status` (configs, connection check and usage) or `activate` (make config `id` the active one). |
+| `GET /api/usage` | *(none)* | Estimated LiveKit participant-minutes in the current billing period, for the active config. Returns `{ config_id, period_start, period_end, used_minutes, limit_minutes, remaining_minutes, source, open_estimated, updated_at }`. See [LiveKit usage estimate](#livekit-usage-estimate). |
 | `cleanup-rooms` | *(scheduled, hourly)* | Clears chat of finished sessions and deletes rooms unused for more than one year. |
 
 ---

@@ -3,7 +3,8 @@
  * Body: { room_code, host_secret, action: 'mute'|'mute_all'|'stop_share'|'kick', identity? }
  */
 import { TrackSource } from 'livekit-server-sdk'
-import { handler, readJson, json, HttpError, requireHost, roomService } from '../lib/common.js'
+import { handler, readJson, json, HttpError, requireHost } from '../lib/common.js'
+import { locateRoom, roomService } from '../lib/livekit.js'
 
 const MIC = [TrackSource.MICROPHONE]
 const SCREEN = [TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
@@ -27,7 +28,7 @@ export default handler(async (req) => {
   const { code } = await requireHost(body)
   const action = String(body.action || '')
   const identity = body.identity ? String(body.identity) : null
-  const svc = roomService()
+  const svc = roomService((await locateRoom(code)).config)
   const needIdentity = () => {
     if (!identity) throw new HttpError(400, 'identity is required')
     return identity

@@ -3,15 +3,17 @@
  * Body: { room_code, guest_id, display_name, host_secret? }
  * Response: { token, url, identity, is_host }
  *
+ * url = project LiveKit tempat room ini berlangsung, atau config aktif yang dipilih di /admin.
+ *
  * Addendum §3.3: validasi input → ambil host_secret_hash (service role) → SHA-256(host_secret)
  * dibandingkan → terbitkan JWT LiveKit dengan identity = guest_id dan roomAdmin = isHost.
  */
 import { AccessToken } from 'livekit-server-sdk'
 import {
-  handler, readJson, json, env, HttpError, normalizeCode, GUEST_ID_RE, NAME_MAX,
-  getRoomPrivate, isHostSecretValid, liveParticipantCount, supabaseAdmin,
-  liveRoomExists, clearRoomMessages, isPastTtl, deleteRooms,
+  handler, readJson, json, HttpError, normalizeCode, GUEST_ID_RE, NAME_MAX,
+  getRoomPrivate, isHostSecretValid, supabaseAdmin, clearRoomMessages, isPastTtl, deleteRooms,
 } from '../lib/common.js'
+import { locateRoom, liveRoomExists } from '../lib/livekit.js'
 
 export default handler(async (req) => {
   const body = await readJson(req)
@@ -26,7 +28,9 @@ export default handler(async (req) => {
   if (!room) throw new HttpError(404, 'Room not found')
 
   const isHost = isHostSecretValid(room, body.host_secret)
-  const count = await liveParticipantCount(code)
+  // Room yang sedang berjalan tetap di project LiveKit-nya; room baru masuk ke config aktif (/admin).
+  const { config: lk, participants } = await locateRoom(code)
+  const count = participants.length
 
   // Tidak dipakai lebih dari 1 tahun → room dihapus permanen.
   if (count === 0 && isPastTtl(room)) {
@@ -41,7 +45,7 @@ export default handler(async (req) => {
   }
 
   const role = isHost ? 'host' : 'participant'
-  const at = new AccessToken(env('LIVEKIT_API_KEY'), env('LIVEKIT_API_SECRET'), {
+  const at = new AccessToken(lk.apiKey, lk.apiSecret, {
     identity: guestId,
     name,
     ttl: '6h',
@@ -58,14 +62,22 @@ export default handler(async (req) => {
   const token = await at.toJwt()
 
   const admin = supabaseAdmin()
+  const logRow = { room_id: room.id, guest_id: guestId, display_name: name, role, livekit_config: lk.id }
+  const logJoin = async () => {
+    const res = await admin.from('room_participants').insert(logRow)
+    if (!res.error?.message?.includes('livekit_config')) return res
+    // Migrasi 004 belum dijalankan: catat tanpa kolom livekit_config
+    const { livekit_config: _, ...rest } = logRow
+    return admin.from('room_participants').insert(rest)
+  }
   const [logRes, touchRes] = await Promise.all([
-    admin.from('room_participants').insert({ room_id: room.id, guest_id: guestId, display_name: name, role }),
+    logJoin(),
     admin.from('rooms').update({ last_active_at: new Date().toISOString() }).eq('id', room.id),
   ])
   if (logRes.error) console.warn('participant log failed:', logRes.error.message)
   if (touchRes.error) console.warn('touch room failed:', touchRes.error.message)
 
-  return json(200, { token, url: env('LIVEKIT_URL'), identity: guestId, is_host: isHost })
+  return json(200, { token, url: lk.url, identity: guestId, is_host: isHost })
 })
 
 export const config = { path: '/api/get-token' }

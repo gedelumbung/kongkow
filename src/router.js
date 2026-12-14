@@ -13,6 +13,7 @@ export const router = createRouter({
       component: () => import('./views/RoomView.vue'),
       props: (route) => ({ code: route.params.code.toLowerCase() }),
     },
+    { path: '/admin', name: 'admin', component: () => import('./views/AdminView.vue') },
     // Tautan pendek kongkow.app/xxx-yyyy-zzz (PRD v1.0 §4.1)
     { path: `/:code(${CODE})`, redirect: (to) => `/room/${to.params.code.toLowerCase()}` },
     { path: '/:pathMatch(.*)*', redirect: '/' },

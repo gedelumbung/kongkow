@@ -3,12 +3,8 @@
  * 1. Hapus chat room yang sesi LiveKit-nya sudah selesai (semua peserta keluar).
  * 2. Hapus permanen room yang tidak dipakai lebih dari 1 tahun dan sedang kosong.
  */
-import { supabaseAdmin, roomService, clearRoomMessages, isPastTtl, deleteRooms, ROOM_TTL_MS } from '../lib/common.js'
-
-async function liveRoomNames(codes) {
-  if (!codes.length) return new Set()
-  return new Set((await roomService().listRooms(codes)).map((r) => r.name))
-}
+import { supabaseAdmin, clearRoomMessages, isPastTtl, deleteRooms, ROOM_TTL_MS } from '../lib/common.js'
+import { liveRoomNames } from '../lib/livekit.js'
 
 async function purgeChats(admin) {
   const { data, error } = await admin.from('room_messages').select('room_id, rooms!inner(room_code)').limit(5000)

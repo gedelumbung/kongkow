@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js'
-import { RoomServiceClient } from 'livekit-server-sdk'
 import { createHash, timingSafeEqual } from 'node:crypto'
 
 export const ROOM_CODE_RE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/
@@ -110,41 +109,6 @@ export async function deleteRooms(roomIds) {
   if (!ids.length) return
   const { error } = await supabaseAdmin().from('rooms').delete().in('id', ids)
   if (error) throw new HttpError(500, 'Could not delete room')
-}
-
-/** LIVEKIT_URL berupa wss://… ; RoomService API memakai https://… */
-export function livekitHttpUrl() {
-  return env('LIVEKIT_URL').replace(/^ws(s?):\/\//, 'http$1://')
-}
-
-export function roomService() {
-  return new RoomServiceClient(livekitHttpUrl(), env('LIVEKIT_API_KEY'), env('LIVEKIT_API_SECRET'))
-}
-
-/** Jumlah peserta yang sedang ada di room LiveKit (0 jika room belum/tidak ada). */
-export async function liveParticipantCount(code) {
-  try {
-    return (await roomService().listParticipants(code)).length
-  } catch (e) {
-    if (e?.status === 401 || e?.status === 403) {
-      console.error('LiveKit auth gagal:', e.message)
-      throw new HttpError(500, 'LiveKit is misconfigured: check LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET')
-    }
-    return 0 // room LiveKit belum dibuat (belum ada yang join)
-  }
-}
-
-/**
- * Apakah sesi LiveKit untuk room ini masih berjalan? LiveKit menahan room ~20 detik
- * (departure timeout) setelah peserta terakhir keluar, jadi F5 tidak dianggap "semua keluar".
- */
-export async function liveRoomExists(code) {
-  try {
-    return (await roomService().listRooms([code])).length > 0
-  } catch (e) {
-    console.warn('listRooms:', e?.message)
-    return true // ragu → jangan hapus chat
-  }
 }
 
 /** Hapus seluruh chat room — dipanggil saat semua peserta sudah keluar / meeting diakhiri. */

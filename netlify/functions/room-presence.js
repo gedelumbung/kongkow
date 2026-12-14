@@ -7,7 +7,8 @@
  * Hanya nama tampilan + warna avatar yang dikirim — identity (guest_id) peserta lain
  * tidak pernah dibocorkan, karena identity yang sama bisa dipakai untuk "menendang" mereka.
  */
-import { handler, readJson, json, normalizeCode, getRoomPrivate, roomService, HttpError, GUEST_ID_RE } from '../lib/common.js'
+import { handler, readJson, json, normalizeCode, getRoomPrivate, HttpError, GUEST_ID_RE } from '../lib/common.js'
+import { locateRoom } from '../lib/livekit.js'
 import { avatarColor } from '../../src/lib/avatar.js'
 
 const MAX_LISTED = 8
@@ -28,12 +29,7 @@ export default handler(async (req) => {
   const room = await getRoomPrivate(code)
   if (!room) throw new HttpError(404, 'Room not found')
 
-  let list = []
-  try {
-    list = await roomService().listParticipants(code)
-  } catch {
-    list = [] // sesi LiveKit belum ada → belum ada yang join
-  }
+  const { participants: list } = await locateRoom(code)
   const others = list.filter((p) => p.identity !== self)
   // Host dulu, lalu urutan join
   others.sort((a, b) => isHost(b) - isHost(a) || Number(a.joinedAt || 0) - Number(b.joinedAt || 0))
