@@ -74,7 +74,7 @@ onMounted(load)
 </script>
 
 <template>
-  <main class="mx-auto min-h-screen max-w-xl px-4 py-6 sm:py-10">
+  <main class="mx-auto min-h-screen max-w-3xl px-4 py-6 sm:py-10">
     <header>
       <div class="flex items-center justify-between gap-3">
         <RouterLink to="/" class="text-sm text-slate-500 hover:text-slate-700">← KongKow</RouterLink>
@@ -93,7 +93,7 @@ onMounted(load)
       <p class="mt-1 text-sm text-slate-600">New calls use the active config. Running calls stay where they are.</p>
     </header>
 
-    <form v-if="!data" class="mt-6 rounded-xl bg-white p-5 ring-1 ring-slate-200" @submit.prevent="load">
+    <form v-if="!data" class="mt-6 rounded-xl sm:max-w-sm bg-white p-5 ring-1 ring-slate-200" @submit.prevent="load">
       <label for="admin-password" class="block text-sm font-medium text-slate-700">Admin password</label>
       <input
         id="admin-password"
@@ -117,11 +117,11 @@ onMounted(load)
         No LiveKit config found. Add <code>LIVEKIT_URL_1</code>, <code>LIVEKIT_API_KEY_1</code> and <code>LIVEKIT_API_SECRET_1</code> in Netlify, then redeploy.
       </p>
 
-      <ul class="mt-6 space-y-3">
+      <ul class="mt-6 grid gap-3 sm:grid-cols-2">
         <li
           v-for="cfg in sortedConfigs"
           :key="cfg.id"
-          class="rounded-xl p-4"
+          class="flex flex-col rounded-xl p-4"
           :class="[
             cfg.quota === 'exhausted' ? 'bg-red-50' : 'bg-white',
             cfg.active ? 'ring-2 ring-brand-500' : cfg.quota === 'exhausted' ? 'ring-1 ring-red-300' : 'ring-1 ring-slate-200',
@@ -145,6 +145,7 @@ onMounted(load)
             {{ cfg.health.live_rooms }} live call(s) · {{ cfg.health.live_participants }} people
           </p>
 
+          <div class="flex-1" />
           <button
             v-if="!cfg.active"
             class="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
