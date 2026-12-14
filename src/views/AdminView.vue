@@ -62,7 +62,7 @@ const RED = 'bg-red-50 text-red-700'
 function state(cfg) {
   if (!cfg.complete) return { text: 'Incomplete', class: RED, detail: `Missing URL, key or secret (LIVEKIT_*${cfg.env_suffix})` }
   if (!cfg.health.ok) return { text: 'Not connected', class: RED, detail: cfg.health.error }
-  if (cfg.quota === 'exhausted') return { text: 'Quota used up', class: RED, detail: cfg.join && !cfg.join.ok ? cfg.join.message : '' }
+  if (cfg.quota === 'exhausted') return { text: 'Quota used up', class: 'bg-red-600 text-white' }
   if (cfg.quota === 'low') return { text: 'Almost used up', class: 'bg-amber-50 text-amber-700' }
   if (cfg.quota === 'ok') return { text: 'Ready', class: 'bg-emerald-50 text-emerald-700' }
   return { text: 'Unknown', class: 'bg-slate-100 text-slate-600', detail: cfg.join?.message }
@@ -118,8 +118,11 @@ onMounted(load)
         <li
           v-for="cfg in data.configs"
           :key="cfg.id"
-          class="rounded-xl bg-white p-4"
-          :class="cfg.active ? 'ring-2 ring-brand-500' : 'ring-1 ring-slate-200'"
+          class="rounded-xl p-4"
+          :class="[
+            cfg.quota === 'exhausted' ? 'bg-red-50' : 'bg-white',
+            cfg.active ? 'ring-2 ring-brand-500' : cfg.quota === 'exhausted' ? 'ring-1 ring-red-300' : 'ring-1 ring-slate-200',
+          ]"
         >
           <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
