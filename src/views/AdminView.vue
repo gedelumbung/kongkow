@@ -117,31 +117,27 @@ onMounted(load)
         No LiveKit config found. Add <code>LIVEKIT_URL_1</code>, <code>LIVEKIT_API_KEY_1</code> and <code>LIVEKIT_API_SECRET_1</code> in Netlify, then redeploy.
       </p>
 
-      <ul class="mt-6 grid gap-3 sm:grid-cols-2">
+      <ul class="mt-6 grid grid-cols-2 gap-2 sm:gap-3">
         <li
           v-for="cfg in sortedConfigs"
           :key="cfg.id"
-          class="flex flex-col rounded-xl p-4"
+          class="flex min-w-0 flex-col rounded-xl p-3 sm:p-4"
           :class="[
             cfg.quota === 'exhausted' ? 'bg-red-50' : 'bg-white',
             cfg.active ? 'ring-2 ring-brand-500' : cfg.quota === 'exhausted' ? 'ring-1 ring-red-300' : 'ring-1 ring-slate-200',
           ]"
         >
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <h2 class="flex items-center gap-2 font-semibold text-slate-900">
-                {{ label(cfg) }}
-                <span v-if="cfg.active" class="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Active</span>
-              </h2>
-              <p class="truncate text-xs text-slate-500">{{ cfg.host || '—' }}</p>
-              <p class="truncate font-mono text-xs text-slate-500">{{ cfg.api_key || 'No API key' }}</p>
-            </div>
-            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium" :class="state(cfg).class">{{ state(cfg).text }}</span>
-          </div>
+          <h2 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-900 sm:text-base">
+            {{ label(cfg) }}
+            <span v-if="cfg.active" class="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Active</span>
+          </h2>
+          <span class="mt-1.5 self-start rounded-full px-2 py-0.5 text-[11px] font-medium sm:text-xs" :class="state(cfg).class">{{ state(cfg).text }}</span>
+          <p class="mt-2 truncate text-[11px] text-slate-500 sm:text-xs" :title="cfg.host">{{ cfg.host || '—' }}</p>
+          <p class="truncate font-mono text-[11px] text-slate-500 sm:text-xs">{{ cfg.api_key || 'No API key' }}</p>
 
-          <p v-if="state(cfg).detail" class="mt-2 text-xs break-words text-red-600">{{ state(cfg).detail }}</p>
+          <p v-if="state(cfg).detail" class="mt-2 text-[11px] break-words text-red-600 sm:text-xs">{{ state(cfg).detail }}</p>
 
-          <p v-if="cfg.health.ok && cfg.health.live_rooms" class="mt-2 text-xs text-slate-500">
+          <p v-if="cfg.health.ok && cfg.health.live_rooms" class="mt-2 text-[11px] text-slate-500 sm:text-xs">
             {{ cfg.health.live_rooms }} live call(s) · {{ cfg.health.live_participants }} people
           </p>
 
