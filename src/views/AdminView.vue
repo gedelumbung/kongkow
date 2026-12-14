@@ -55,134 +55,101 @@ function logout() {
   data.value = null
 }
 
-const QUOTA = {
-  exhausted: { text: 'Quota used up', class: 'bg-red-100 text-red-800' },
-  low: { text: 'Almost used up', class: 'bg-amber-100 text-amber-800' },
-  ok: { text: 'Has quota', class: 'bg-emerald-100 text-emerald-800' },
-}
-const label = (cfg) => (cfg.id === 0 ? 'Default config' : `Config #${cfg.id}`)
-const envName = (cfg, base) => `${base}${cfg.env_suffix}`
-const fmt = (n) => Number(n).toLocaleString('en-US')
-const pct = (u) => (u?.limit_minutes ? Math.min(100, (u.used_minutes / u.limit_minutes) * 100) : null)
-const barClass = (p) => (p >= 90 ? 'bg-red-500' : p >= 70 ? 'bg-amber-500' : 'bg-brand-500')
-const resets = (u) => new Date(u.period_end).toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const label = (cfg) => (cfg.id === 0 ? 'Default' : `Config #${cfg.id}`)
 
+const RED = 'bg-red-50 text-red-700'
+/** Satu status ringkas per config: badge + keterangan singkat bila ada masalah. */
+function state(cfg) {
+  if (!cfg.complete) return { text: 'Incomplete', class: RED, detail: `Missing URL, key or secret (LIVEKIT_*${cfg.env_suffix})` }
+  if (!cfg.health.ok) return { text: 'Not connected', class: RED, detail: cfg.health.error }
+  if (cfg.quota === 'exhausted') return { text: 'Quota used up', class: RED, detail: cfg.join && !cfg.join.ok ? cfg.join.message : '' }
+  if (cfg.quota === 'low') return { text: 'Almost used up', class: 'bg-amber-50 text-amber-700' }
+  if (cfg.quota === 'ok') return { text: 'Ready', class: 'bg-emerald-50 text-emerald-700' }
+  return { text: 'Unknown', class: 'bg-slate-100 text-slate-600', detail: cfg.join?.message }
+}
 onMounted(load)
 </script>
 
 <template>
-  <main class="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
-    <header class="flex items-center justify-between gap-4">
-      <div>
+  <main class="mx-auto min-h-screen max-w-xl px-4 py-6 sm:py-10">
+    <header>
+      <div class="flex items-center justify-between gap-3">
         <RouterLink to="/" class="text-sm text-slate-500 hover:text-slate-700">← KongKow</RouterLink>
-        <h1 class="mt-1 text-2xl font-semibold text-slate-900">LiveKit configs</h1>
-        <p class="mt-1 text-sm text-slate-600">Only one config is active. New calls use it; calls already running stay where they are.</p>
+        <div v-if="data" class="flex gap-2">
+          <button
+            class="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+            :disabled="loading"
+            @click="load"
+          >
+            <Spinner v-if="loading" :size="14" />Refresh
+          </button>
+          <button class="h-9 rounded-lg px-3 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50" @click="logout">Log out</button>
+        </div>
       </div>
-      <div v-if="data" class="flex shrink-0 gap-2">
-        <button class="rounded-lg px-3 py-1.5 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50" :disabled="loading" @click="load">
-          <span class="inline-flex items-center gap-1.5"><Spinner v-if="loading" :size="14" />Refresh</span>
-        </button>
-        <button class="rounded-lg px-3 py-1.5 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50" @click="logout">Log out</button>
-      </div>
+      <h1 class="mt-3 text-xl font-semibold text-slate-900 sm:text-2xl">LiveKit configs</h1>
+      <p class="mt-1 text-sm text-slate-600">New calls use the active config. Running calls stay where they are.</p>
     </header>
 
-    <form v-if="!data" class="mt-8 max-w-sm rounded-xl bg-white p-5 ring-1 ring-slate-200" @submit.prevent="load">
+    <form v-if="!data" class="mt-6 rounded-xl bg-white p-5 ring-1 ring-slate-200" @submit.prevent="load">
       <label for="admin-password" class="block text-sm font-medium text-slate-700">Admin password</label>
       <input
         id="admin-password"
         v-model="password"
         type="password"
         autocomplete="current-password"
-        class="mt-1.5 w-full rounded-lg border-0 px-3 py-2 text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-brand-500 focus:outline-none"
+        class="mt-1.5 w-full rounded-lg border-0 px-3 py-2.5 text-base text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-brand-500 focus:outline-none"
         required
       />
       <button
         type="submit"
-        class="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+        class="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
         :disabled="loading || !password"
       >
         <Spinner v-if="loading" :size="16" />Sign in
       </button>
-      <p class="mt-3 text-xs text-slate-500">Set by <code>ADMIN_PASSWORD</code> in Netlify.</p>
     </form>
 
     <template v-else>
-      <p v-if="!data.configs.length" class="mt-8 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-        No LiveKit config found. Add <code>LIVEKIT_URL_1</code>, <code>LIVEKIT_API_KEY_1</code> and <code>LIVEKIT_API_SECRET_1</code> (and _2, _3, …) in Netlify, then redeploy.
+      <p v-if="!data.configs.length" class="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+        No LiveKit config found. Add <code>LIVEKIT_URL_1</code>, <code>LIVEKIT_API_KEY_1</code> and <code>LIVEKIT_API_SECRET_1</code> in Netlify, then redeploy.
       </p>
 
-      <ul class="mt-8 space-y-4">
+      <ul class="mt-6 space-y-3">
         <li
           v-for="cfg in data.configs"
           :key="cfg.id"
-          class="rounded-xl bg-white p-5 ring-1"
-          :class="cfg.active ? 'ring-2 ring-brand-500' : 'ring-slate-200'"
+          class="rounded-xl bg-white p-4"
+          :class="cfg.active ? 'ring-2 ring-brand-500' : 'ring-1 ring-slate-200'"
         >
-          <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h2 class="font-semibold text-slate-900">{{ label(cfg) }}</h2>
-                <span v-if="cfg.active" class="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Active</span>
-                <span v-else class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Disabled</span>
-                <span v-if="QUOTA[cfg.quota]" class="rounded-full px-2 py-0.5 text-xs font-medium" :class="QUOTA[cfg.quota].class">
-                  {{ QUOTA[cfg.quota].text }}
-                </span>
-              </div>
-              <p class="mt-0.5 truncate text-sm text-slate-600">{{ cfg.host || '—' }}</p>
+              <h2 class="flex items-center gap-2 font-semibold text-slate-900">
+                {{ label(cfg) }}
+                <span v-if="cfg.active" class="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Active</span>
+              </h2>
+              <p class="truncate text-xs text-slate-500">{{ cfg.host || '—' }}</p>
             </div>
-            <button
-              v-if="!cfg.active"
-              class="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="!cfg.complete || switching !== null"
-              @click="activate(cfg)"
-            >
-              <Spinner v-if="switching === cfg.id" :size="14" />Activate
-            </button>
+            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium" :class="state(cfg).class">{{ state(cfg).text }}</span>
           </div>
 
-          <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt class="text-slate-500">API key</dt>
-            <dd class="font-mono text-slate-800">{{ cfg.api_key || '—' }} <span class="font-sans text-xs text-slate-400">{{ envName(cfg, 'LIVEKIT_API_KEY') }}</span></dd>
-            <dt class="text-slate-500">Secret</dt>
-            <dd :class="cfg.has_secret ? 'text-slate-800' : 'text-red-600'">{{ cfg.has_secret ? 'Set' : `Missing ${envName(cfg, 'LIVEKIT_API_SECRET')}` }}</dd>
-            <dt class="text-slate-500">Status</dt>
-            <dd>
-              <span v-if="cfg.health.ok" class="text-emerald-700">
-                Connected · {{ cfg.health.live_rooms }} live room(s), {{ cfg.health.live_participants }} participant(s)
-              </span>
-              <span v-else class="text-red-600">{{ cfg.health.error }}</span>
-            </dd>
-            <template v-if="cfg.join">
-              <dt class="text-slate-500">New calls</dt>
-              <dd>
-                <span v-if="cfg.join.ok" class="text-emerald-700">Accepted</span>
-                <span v-else class="text-red-600">
-                  Rejected<template v-if="cfg.join.status"> ({{ cfg.join.status }})</template>: {{ cfg.join.message }}
-                </span>
-              </dd>
-            </template>
-          </dl>
+          <p v-if="state(cfg).detail" class="mt-2 text-xs break-words text-red-600">{{ state(cfg).detail }}</p>
 
-          <div v-if="cfg.usage && !cfg.usage.error" class="mt-3 border-t border-slate-100 pt-3 text-sm">
-            <div class="flex items-baseline justify-between gap-3">
-              <p class="text-slate-600">
-                <b class="font-semibold text-slate-900">~{{ fmt(cfg.usage.used_minutes) }}</b>
-                <template v-if="cfg.usage.limit_minutes"> of {{ fmt(cfg.usage.limit_minutes) }}</template> min used
-              </p>
-              <p class="text-xs text-slate-500">Resets {{ resets(cfg.usage) }}</p>
-            </div>
-            <div v-if="pct(cfg.usage) !== null" class="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
-              <div class="h-full rounded-full" :class="barClass(pct(cfg.usage))" :style="{ width: `${pct(cfg.usage)}%` }" />
-            </div>
-          </div>
-          <p v-else-if="cfg.usage?.error" class="mt-3 text-xs text-slate-500">Usage unavailable: {{ cfg.usage.error }}</p>
+          <p v-if="cfg.health.ok && cfg.health.live_rooms" class="mt-2 text-xs text-slate-500">
+            {{ cfg.health.live_rooms }} live call(s) · {{ cfg.health.live_participants }} people
+          </p>
+
+          <button
+            v-if="!cfg.active"
+            class="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            :class="state(cfg).text === 'Ready' ? 'bg-brand-600 text-white hover:bg-brand-700' : 'text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50'"
+            :disabled="!cfg.complete || switching !== null"
+            @click="activate(cfg)"
+          >
+            <Spinner v-if="switching === cfg.id" :size="14" />Activate
+          </button>
         </li>
       </ul>
 
-      <p class="mt-6 text-xs text-slate-500">
-        “Quota used up” means LiveKit rejected a test join, or the estimate reached <code>LIVEKIT_MONTHLY_MINUTES</code>.
-        Usage is KongKow's own estimate, cached for 5 minutes. LiveKit Cloud → Billing has the exact numbers.
-      </p>
     </template>
   </main>
 </template>
