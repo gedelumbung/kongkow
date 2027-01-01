@@ -7,6 +7,7 @@
  *     atau untuk seluruh periode bila Analytics API tidak tersedia.
  * Batas paket lewat LIVEKIT_MONTHLY_MINUTES[_N]; tanggal reset lewat LIVEKIT_BILLING_DAY[_N].
  */
+import { baseCode } from '../../src/lib/breakout.js'
 import { AccessToken } from 'livekit-server-sdk'
 import { supabaseAdmin } from './common.js'
 import { roomService } from './livekit.js'
@@ -79,11 +80,12 @@ async function liveIdentities(cfg, roomCodes) {
   const live = new Set()
   if (!roomCodes.length) return live
   try {
-    const rooms = await roomService(cfg).listRooms(roomCodes)
+    const wanted = new Set(roomCodes)
+    const rooms = (await roomService(cfg).listRooms()).filter((r) => wanted.has(baseCode(r.name)))
     await Promise.all(
       rooms.map(async (r) => {
         const ps = await roomService(cfg).listParticipants(r.name)
-        for (const p of ps) live.add(`${r.name}|${p.identity}`)
+        for (const p of ps) live.add(`${baseCode(r.name)}|${p.identity}`)
       }),
     )
   } catch (e) {

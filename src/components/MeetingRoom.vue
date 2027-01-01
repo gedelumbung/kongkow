@@ -5,6 +5,8 @@ import { useMeeting } from '../composables/useMeeting'
 import { useRoomRealtime } from '../composables/useRoomRealtime'
 import { usePictureInPicture } from '../composables/usePictureInPicture'
 import { useCollab } from '../composables/useCollab'
+import { useBreakout, formatCountdown } from '../composables/useBreakout'
+import { BREAKOUT_TOPIC } from '../lib/breakout'
 import { isHostParticipant } from '../lib/participant'
 import { moderate as moderateApi, endRoom, inviteLink } from '../lib/rooms'
 import { isUnloading } from '../composables/useGuest'
@@ -24,14 +26,18 @@ import Spinner from './Spinner.vue'
 import LayoutModal from './LayoutModal.vue'
 import ActivitiesPanel from './ActivitiesPanel.vue'
 import Whiteboard from './Whiteboard.vue'
+import BreakoutPanel from './BreakoutPanel.vue'
 
 const props = defineProps({
   room: { type: Object, required: true },
-  session: { type: Object, required: true }, // { token, url, identity, is_host, prefs }
+  session: { type: Object, required: true }, // { token, url, identity, is_host, prefs, breakout, collab }
+  moving: Boolean, // sedang mengambil token untuk room tujuan
 })
-const emit = defineEmits(['left'])
+const emit = defineEmits(['left', 'move'])
 const code = props.room.room_code
 const myName = props.session.prefs.name
+const breakoutRoom = props.session.breakout // { n, name, channel } | null = room utama
+const currentRoom = breakoutRoom?.n || 0
 // Hak moderasi ditentukan server (SHA-256 host_secret cocok) — Addendum §4 RoomView
 const isHost = props.session.is_host === true
 
@@ -40,11 +46,15 @@ const meeting = useMeeting({
   onLocalForcedStopShare: () => toast('The host stopped your presentation'),
   onParticipantJoined: () => playJoin(),
   onParticipantLeft: () => playLeave(),
+  onServerData: (topic, msg) => topic === BREAKOUT_TOPIC && breakout.onServerMessage(msg),
+  onReconnected: () => breakout.sync(),
   onBackgroundError: () => toast('Background blur is not available on this device', { type: 'error' }),
 })
 
 const rt = useRoomRealtime({
   code,
+  channelName: breakoutRoom?.channel || code,
+  persist: !breakoutRoom,
   identity: props.session.identity,
   name: myName,
   onIncomingMessage(msg) {
@@ -87,6 +97,41 @@ const collab = useCollab({
     }
   },
 })
+collab.restore(props.session.collab)
+
+// ---- Breakout room ----
+const announcement = ref(null) // { from, text }
+const breakout = useBreakout({
+  code,
+  name: myName,
+  currentRoom,
+  onMove: () => emit('move', { prefs: meeting.currentPrefs(), collab: collab.snapshot() }),
+  onAnnounce(msg) {
+    announcement.value = msg
+    playMessage()
+  },
+})
+const assignedRoom = computed(() => {
+  const s = breakout.state.value
+  return s?.active && !currentRoom && s.assigned ? s.rooms.find((r) => r.n === s.assigned) : null
+})
+const showBreakoutBar = computed(() => !!breakoutRoom || !!assignedRoom.value || (isHost && breakout.active.value))
+// Toast turun ke bawah bar breakout supaya tombolnya tidak tertutup
+watch(showBreakoutBar, (on) => {
+  if (on) document.documentElement.style.setProperty('--toast-top', '6.5rem')
+  else document.documentElement.style.removeProperty('--toast-top')
+}, { immediate: true })
+async function moveTo(n) {
+  try {
+    await breakout.move(n)
+  } catch (e) {
+    toast(e.message, { type: 'error' })
+  }
+}
+watch(breakout.secondsLeft, (s, prev) => {
+  if (breakoutRoom && s !== null && s <= 60 && prev > 60) toast('Breakout rooms close in 1 minute')
+})
+
 function toggleWhiteboard() {
   wbOpen.value = !wbOpen.value
   if (wbOpen.value) {
@@ -130,7 +175,7 @@ watch(meeting.sharing, (on) => {
   if (!on && pipForShare) pip.close()
 })
 
-const panel = ref(null) // 'chat' | 'people' | 'activities' | null
+const panel = ref(null) // 'chat' | 'people' | 'activities' | 'breakout' | null
 watch(panel, (p) => {
   if (p === 'activities') activityBadge.value = false
 })
@@ -156,6 +201,7 @@ const takeover = ref(null)
 const confirmEnd = ref(false)
 const pinned = ref(null) // { identity, kind }
 let leftEmitted = false
+let disposed = false // pindah room: putusnya koneksi lama bukan berarti keluar dari call
 
 // ---- Context untuk komponen anak ----
 function togglePin(identity, kind = 'camera') {
@@ -165,7 +211,7 @@ function togglePin(identity, kind = 'camera') {
 
 async function moderate(action, identity, name) {
   try {
-    await moderateApi(code, action, identity)
+    await moderateApi(code, action, identity, currentRoom)
     const msg = {
       mute: `${name} was muted`,
       mute_all: 'Everyone was muted',
@@ -326,7 +372,7 @@ function onKey(e) {
 }
 
 function emitLeft(reason) {
-  if (leftEmitted) return
+  if (leftEmitted || disposed) return
   leftEmitted = true
   if (!isUnloading()) playLeave() // suara saat kita sendiri meninggalkan room
   emit('left', reason)
@@ -350,11 +396,16 @@ onMounted(async () => {
     emitLeft(DisconnectReason.UNKNOWN_REASON)
     return
   }
+  if (disposed) return meeting.leave()
   rt.join()
+  breakout.refresh(3)
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   collab.dispose()
+  breakout.dispose()
+  document.documentElement.style.removeProperty('--toast-top')
   clearTimeout(previewTimer)
   setAutoPip(false)
   pip.close()
@@ -406,6 +457,20 @@ onBeforeUnmount(() => {
     >
       <Icon name="volume" :size="16" /> Click to enable audio
     </button>
+
+    <!-- Breakout room -->
+    <div v-if="showBreakoutBar" class="mx-auto mt-1 flex max-w-[calc(100%-1rem)] items-center gap-3 rounded-full bg-brand-400/15 py-1 pl-4 pr-1 text-sm text-brand-100 ring-1 ring-brand-400/40" role="status">
+      <Icon name="grid" :size="15" class="shrink-0" />
+      <span class="min-w-0 truncate">{{ breakoutRoom?.name || 'Breakout rooms are open' }}</span>
+      <span v-if="breakout.secondsLeft.value !== null" class="shrink-0 font-mono text-xs" title="Time left">{{ formatCountdown(breakout.secondsLeft.value) }}</span>
+      <button v-if="breakoutRoom" class="flex shrink-0 items-center gap-1.5 rounded-full bg-brand-400 px-3 py-1 text-xs font-medium text-ink hover:bg-brand-400/90 disabled:opacity-50" :disabled="moving || breakout.busy.value" @click="moveTo(0)">Main room</button>
+      <button v-else-if="assignedRoom" class="max-w-40 shrink-0 truncate rounded-full bg-brand-400 px-3 py-1 text-xs font-medium text-ink hover:bg-brand-400/90 disabled:opacity-50" :disabled="moving || breakout.busy.value" @click="moveTo(assignedRoom.n)">Join {{ assignedRoom.name }}</button>
+      <button v-if="isHost && panel !== 'breakout'" class="shrink-0 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-brand-400/50 hover:bg-white/10" @click="panel = 'breakout'">Manage</button>
+    </div>
+    <div v-if="announcement" class="mx-auto mt-2 flex max-w-[min(36rem,calc(100%-1rem))] items-start gap-3 rounded-xl bg-slate-800 px-4 py-2.5 text-sm ring-1 ring-white/15" role="alert">
+      <p class="min-w-0 break-words"><b class="text-brand-400">{{ announcement.from }} to all rooms:</b> {{ announcement.text }}</p>
+      <button class="-mr-1 shrink-0 rounded-full p-0.5 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Dismiss" @click="announcement = null"><Icon name="x" :size="16" /></button>
+    </div>
 
     <!-- Main -->
     <div class="relative flex min-h-0 flex-1 gap-3 px-2 py-2 sm:px-4">
@@ -462,6 +527,7 @@ onBeforeUnmount(() => {
           @toggle-whiteboard="toggleWhiteboard"
           @close="panel = null"
         />
+        <BreakoutPanel v-else-if="panel === 'breakout'" :breakout="breakout" :participants="meeting.participants.value" :current-room="currentRoom" @close="panel = null" />
         <ParticipantsPanel
           v-else
           :participants="meeting.participants.value"
@@ -496,6 +562,8 @@ onBeforeUnmount(() => {
       @dismiss-preview="hideChatPreview"
       @toggle-people="togglePanel('people')"
       @toggle-activities="togglePanel('activities')"
+      :breakout-open="panel === 'breakout'"
+      @toggle-breakout="togglePanel('breakout')"
       @settings="settingsOpen = true"
       @layout="layoutOpen = true"
       @pip="openPip()"
@@ -521,6 +589,8 @@ onBeforeUnmount(() => {
     </Teleport>
 
     <SettingsModal v-if="settingsOpen && meeting.room.value" :room="meeting.room.value" :switch-device="meeting.switchDevice" :set-background="meeting.setBackground" @close="settingsOpen = false" />
+
+    <div v-if="moving" class="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-ink/90" role="status"><Spinner :size="36" class="text-brand-400" /><p>Switching rooms…</p></div>
 
     <LayoutModal v-if="layoutOpen" v-model="layout" @close="layoutOpen = false" />
 

@@ -87,8 +87,12 @@ export const fetchToken = (code, displayName) =>
     host_secret: getHostSecret(code) || undefined,
   })
 
-export const moderate = (code, action, identity) =>
-  api('moderate', { room_code: code, host_secret: getHostSecret(code), action, identity })
+/** breakout = nomor breakout room tempat host berada (0 = room utama). */
+export const moderate = (code, action, identity, breakout = 0) =>
+  api('moderate', { room_code: code, host_secret: getHostSecret(code), action, identity, breakout })
+
+export const breakoutApi = (code, action, data = {}) =>
+  api('breakout', { ...data, room_code: code, guest_id: getGuestId(), host_secret: getHostSecret(code) || undefined, action })
 
 export const endRoom = (code) => api('end-room', { room_code: code, host_secret: getHostSecret(code) })
 

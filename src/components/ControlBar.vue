@@ -18,11 +18,12 @@ const props = defineProps({
   count: Number,
   isHost: Boolean,
   title: String,
+  breakoutOpen: Boolean,
   pipSupported: Boolean,
 })
 const emit = defineEmits([
   'toggle-mic', 'toggle-cam', 'toggle-share', 'toggle-hand', 'react',
-  'toggle-chat', 'toggle-people', 'settings', 'leave', 'end-all', 'mute-all', 'dismiss-preview', 'layout', 'pip', 'toggle-activities',
+  'toggle-chat', 'toggle-people', 'settings', 'leave', 'end-all', 'mute-all', 'dismiss-preview', 'layout', 'pip', 'toggle-activities', 'toggle-breakout',
 ])
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -99,6 +100,7 @@ const fire = (event, ...args) => {
             <Icon name="shapes" :size="18" /> Activities <span v-if="activityBadge" class="size-2 rounded-full bg-brand-400" />
           </button>
           <button v-if="isHost" class="menu-item" @click="fire('mute-all')"><Icon name="mic-off" :size="18" /> Mute everyone</button>
+          <button v-if="isHost" class="menu-item" :class="breakoutOpen && 'text-brand-400'" @click="fire('toggle-breakout')"><Icon name="grid" :size="18" /> Breakout rooms</button>
           <button class="menu-item" @click="fire('layout')"><Icon name="layout" :size="18" /> Change layout</button>
           <button v-if="pipSupported" class="menu-item" @click="fire('pip')"><Icon name="pip" :size="18" /> Picture-in-picture</button>
           <button class="menu-item" @click="fire('settings')"><Icon name="settings" :size="18" /> Settings &amp; background</button>

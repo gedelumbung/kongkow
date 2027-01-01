@@ -3,7 +3,7 @@ import { toasts, dismissToast } from '../lib/toast'
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 top-4 z-[100] flex flex-col items-center gap-2 px-4">
+  <div class="pointer-events-none fixed inset-x-0 top-[var(--toast-top,1.0rem)] z-[100] flex flex-col items-center gap-2 px-4">
     <TransitionGroup
       enter-from-class="opacity-0 -translate-y-2"
       leave-to-class="opacity-0"

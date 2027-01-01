@@ -143,10 +143,10 @@ export function useCollab({ rt, identity, name, isHostIdentity, onEvent }) {
     }
   }
 
-  function merge(snap) {
+  function merge(snap, trusted = false) {
     if (!snap || typeof snap !== 'object') return
     for (const p of snap.polls || []) {
-      if (!p?.id || !Array.isArray(p.options) || !isHostIdentity(p.byId)) continue
+      if (!p?.id || !Array.isArray(p.options) || !(trusted || isHostIdentity(p.byId))) continue
       if (!polls[p.id]) polls[p.id] = { ...p, votes: { ...(p.votes || {}) } }
       else {
         polls[p.id].votes = { ...(p.votes || {}), ...polls[p.id].votes }
@@ -161,7 +161,7 @@ export function useCollab({ rt, identity, name, isHostIdentity, onEvent }) {
         questions[q.id].answered ||= !!q.answered
       }
     }
-    if (snap.pin && isHostIdentity(snap.pin.byId) && (snap.pin.at || 0) > (pin.value?.at || 0)) pin.value = snap.pin
+    if (snap.pin && (trusted || isHostIdentity(snap.pin.byId)) && (snap.pin.at || 0) > (pin.value?.at || 0)) pin.value = snap.pin
     if ((snap.wbClearedAt || 0) > wbClearedAt) {
       wbClearedAt = snap.wbClearedAt
       for (const [id, s] of strokes) if ((s.at || 0) < wbClearedAt) strokes.delete(id)
@@ -176,6 +176,11 @@ export function useCollab({ rt, identity, name, isHostIdentity, onEvent }) {
       }
     }
     if (changed) wbVersion.value++
+  }
+
+  /** Pulihkan state kita sendiri (kembali dari breakout room) — tepercaya, tanpa cek host yang mungkin belum kembali. */
+  function restore(snap) {
+    if (snap) merge(snap, true)
   }
 
   rt.on('collab', (msg) => apply(msg))
@@ -246,6 +251,8 @@ export function useCollab({ rt, identity, name, isHostIdentity, onEvent }) {
     drawStroke,
     undoStroke,
     clearBoard,
+    snapshot,
+    restore,
     dispose: cancelSync,
   }
 }

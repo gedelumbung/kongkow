@@ -17,7 +17,7 @@ const SCREEN_PUBLISH = { videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 1
  * Pembungkus LiveKit Room yang ramah Vue.
  * Objek LiveKit tidak dijadikan reactive (markRaw); perubahan dipropagasikan lewat counter `version`.
  */
-export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onParticipantJoined, onParticipantLeft, onBackgroundError } = {}) {
+export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onParticipantJoined, onParticipantLeft, onBackgroundError, onServerData, onReconnected } = {}) {
   let room = null
   const roomRef = shallowRef(null)
   const version = ref(0)
@@ -117,10 +117,19 @@ export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onPartic
       .on(RoomEvent.AudioPlaybackStatusChanged, () => {
         canPlayAudio.value = room.canPlaybackAudio
       })
+      .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        if (participant) return // hanya paket dari server; kiriman peserta selalu punya pengirim
+        try {
+          onServerData?.(topic, JSON.parse(new TextDecoder().decode(payload)))
+        } catch (e) {
+          console.warn('server data:', e?.message)
+        }
+      })
       .on(RoomEvent.Reconnecting, () => (state.value = 'reconnecting'))
       .on(RoomEvent.Reconnected, () => {
         state.value = 'connected'
         sync()
+        onReconnected?.()
       })
       .on(RoomEvent.Disconnected, (reason) => {
         disconnectReason.value = reason ?? DisconnectReason.UNKNOWN_REASON
@@ -218,6 +227,16 @@ export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onPartic
     await room.switchActiveDevice(kind, deviceId)
   }
 
+  /** Perangkat & status mic/kamera saat ini, untuk dipakai lagi setelah pindah room. */
+  function currentPrefs() {
+    const prefs = { micOn: micOn.value, camOn: camOn.value }
+    for (const [key, kind] of [['audioInputId', 'audioinput'], ['videoInputId', 'videoinput'], ['audioOutputId', 'audiooutput']]) {
+      const id = room?.getActiveDevice(kind)
+      if (id && id !== 'default') prefs[key] = id
+    }
+    return prefs
+  }
+
   async function startAudio() {
     await room?.startAudio()
     canPlayAudio.value = room?.canPlaybackAudio ?? true
@@ -252,6 +271,7 @@ export function useMeeting({ onLocalForcedMute, onLocalForcedStopShare, onPartic
     stopScreenShare,
     switchDevice,
     setBackground,
+    currentPrefs,
     startAudio,
     leave,
   }

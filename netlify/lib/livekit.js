@@ -11,6 +11,7 @@
  */
 import { RoomServiceClient, WebhookReceiver } from 'livekit-server-sdk'
 import { HttpError, supabaseAdmin } from './common.js'
+import { allLiveRoomNames, baseCode } from '../../src/lib/breakout.js'
 
 const MAX_SLOT = 9
 const ACTIVE_KEY = 'livekit_active_config'
@@ -102,41 +103,44 @@ export function roomService(cfg) {
 const isAuthError = (e) => e?.status === 401 || e?.status === 403
 
 /**
- * Di project mana room ini sedang berlangsung? Dicek di config aktif dulu, lalu yang lain.
- * Kalau tidak ada peserta di mana pun → config aktif.
+ * Di project mana meeting ini sedang berlangsung, termasuk breakout room-nya? Dicek di config aktif dulu,
+ * lalu yang lain. Kalau tidak ada peserta di mana pun → config aktif.
+ *
+ * rooms        : Map nama room LiveKit → peserta, untuk room yang sedang terbuka
+ * participants : gabungan semua room, satu baris per identity (saat pindah room, peserta bisa sesaat ada di dua room)
  */
 export async function locateRoom(code) {
   const active = await activeConfig()
-  const list = async (cfg) => {
+  const find = async (cfg) => {
+    const rooms = new Map()
     try {
-      return await roomService(cfg).listParticipants(code)
+      const open = await roomService(cfg).listRooms(allLiveRoomNames(code))
+      const lists = await Promise.all(open.map((r) => roomService(cfg).listParticipants(r.name).catch(() => [])))
+      open.forEach((r, i) => rooms.set(r.name, lists[i]))
     } catch (e) {
-      if (isAuthError(e)) {
-        console.error(`LiveKit auth gagal (slot ${cfg.id}):`, e.message)
-        if (cfg.id === active.id) {
-          throw new HttpError(500, `LiveKit is misconfigured: check LIVEKIT_URL${cfg.envSuffix}, LIVEKIT_API_KEY${cfg.envSuffix} and LIVEKIT_API_SECRET${cfg.envSuffix}`)
-        }
+      console.error(`listRooms (slot ${cfg.id}):`, e?.message)
+      if (isAuthError(e) && cfg.id === active.id) {
+        throw new HttpError(500, `LiveKit is misconfigured: check LIVEKIT_URL${cfg.envSuffix}, LIVEKIT_API_KEY${cfg.envSuffix} and LIVEKIT_API_SECRET${cfg.envSuffix}`)
       }
-      return [] // room LiveKit belum dibuat (belum ada yang join)
     }
+    const participants = [...new Map([...rooms.values()].flat().map((p) => [p.identity, p])).values()]
+    return { config: cfg, rooms, participants }
   }
-  const activeList = await list(active)
-  if (activeList.length) return { config: active, participants: activeList }
-  const others = usableConfigs().filter((c) => c.id !== active.id)
-  const results = await Promise.all(others.map(list))
-  const i = results.findIndex((r) => r.length)
-  return i >= 0 ? { config: others[i], participants: results[i] } : { config: active, participants: [] }
+  const main = await find(active)
+  if (main.participants.length) return main
+  const others = await Promise.all(usableConfigs().filter((c) => c.id !== active.id).map(find))
+  return others.find((r) => r.participants.length) || main
 }
 
 /**
- * Apakah sesi LiveKit untuk room ini masih berjalan di salah satu project? LiveKit menahan room ~20 detik
- * (departure timeout) setelah peserta terakhir keluar, jadi F5 tidak dianggap "semua keluar".
+ * Apakah sesi LiveKit untuk room ini (atau breakout-nya) masih berjalan di salah satu project? LiveKit menahan
+ * room ~20 detik (departure timeout) setelah peserta terakhir keluar, jadi F5 tidak dianggap "semua keluar".
  */
 export async function liveRoomExists(code) {
   const found = await Promise.all(
     usableConfigs().map(async (cfg) => {
       try {
-        return (await roomService(cfg).listRooms([code])).length > 0
+        return (await roomService(cfg).listRooms(allLiveRoomNames(code))).length > 0
       } catch (e) {
         console.warn(`listRooms (slot ${cfg.id}):`, e?.message)
         return true // ragu → jangan hapus chat
@@ -146,11 +150,14 @@ export async function liveRoomExists(code) {
   return found.some(Boolean)
 }
 
-/** Nama room yang sedang live di project mana pun. Melempar error kalau salah satu project gagal dicek. */
-export async function liveRoomNames(codes) {
+/**
+ * Kode room yang sedang live di project mana pun; breakout dihitung sebagai room utamanya.
+ * Melempar error kalau salah satu project gagal dicek.
+ */
+export async function liveRoomCodes(codes) {
   if (!codes.length) return new Set()
-  const lists = await Promise.all(usableConfigs().map((cfg) => roomService(cfg).listRooms(codes)))
-  return new Set(lists.flat().map((r) => r.name))
+  const lists = await Promise.all(usableConfigs().map((cfg) => roomService(cfg).listRooms()))
+  return new Set(lists.flat().map((r) => baseCode(r.name)))
 }
 
 /** Verifikasi webhook dengan kunci project mana pun yang cocok. */

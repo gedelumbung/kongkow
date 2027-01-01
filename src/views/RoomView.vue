@@ -4,6 +4,7 @@ import { DisconnectReason } from 'livekit-client'
 import { getRoom, fetchToken } from '../lib/rooms'
 import { isConfigured } from '../lib/supabase'
 import { isHostOf } from '../composables/useGuest'
+import { toast } from '../lib/toast'
 import PreJoin from '../components/PreJoin.vue'
 import MeetingRoom from '../components/MeetingRoom.vue'
 import AppFooter from '../components/AppFooter.vue'
@@ -14,6 +15,9 @@ const props = defineProps({ code: { type: String, required: true } })
 const phase = ref('loading') // loading | notfound | ended | prejoin | meeting | left | error
 const room = ref(null)
 const session = ref(null)
+const sessionKey = ref(0) // naik setiap pindah room → MeetingRoom dipasang ulang
+const moving = ref(false)
+let mainCollab = null // polls, Q&A, whiteboard room utama selama kita di breakout room
 const busy = ref(false)
 const joinError = ref('')
 const leftReason = ref(null)
@@ -24,6 +28,7 @@ const hasHostSecret = computed(() => isHostOf(props.code))
 
 async function load() {
   phase.value = 'loading'
+  mainCollab = null
   if (!isConfigured) return (phase.value = 'error')
   try {
     room.value = await getRoom(props.code)
@@ -59,6 +64,27 @@ async function onJoin(prefs) {
   }
 }
 
+/** Pindah antara room utama dan breakout room, tanpa lewat Pre-Join. Tujuannya ditentukan server. */
+async function onMove({ prefs, collab }) {
+  const from = session.value
+  if (moving.value || !from) return
+  moving.value = true
+  try {
+    const t = await fetchToken(props.code, from.prefs.name)
+    if (session.value !== from) return // keluar dari call selagi menunggu
+    const n = t.breakout?.n || 0
+    if (n === (from.breakout?.n || 0)) return
+    if (!from.breakout) mainCollab = collab
+    session.value = { ...t, prefs: { ...from.prefs, ...prefs }, collab: n ? null : mainCollab }
+    sessionKey.value++
+    toast(n ? `You're now in ${t.breakout.name}` : "You're back in the main room")
+  } catch (e) {
+    toast(`Could not switch rooms: ${e.message}`, { type: 'error' })
+  } finally {
+    moving.value = false
+  }
+}
+
 function onLeft(reason) {
   session.value = null
   leftReason.value = reason
@@ -80,7 +106,7 @@ const leftMessage = computed(() => {
 </script>
 
 <template>
-  <MeetingRoom v-if="phase === 'meeting' && session" :room="room" :session="session" @left="onLeft" />
+  <MeetingRoom v-if="phase === 'meeting' && session" :key="sessionKey" :room="room" :session="session" :moving="moving" @move="onMove" @left="onLeft" />
 
   <div v-else class="flex min-h-full flex-col bg-white">
     <header class="flex items-center px-4 py-3 sm:px-8">

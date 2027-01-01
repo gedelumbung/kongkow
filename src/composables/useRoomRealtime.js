@@ -9,9 +9,10 @@ export const REACTION_EMOJIS = ['👍', '👏', '😂', '❤️', '🎉']
  *  - broadcast "reaction"  : floating emoji
  *  - broadcast "control"   : permintaan stop share (take over), host menurunkan tangan
  *  - presence              : status raise hand (bertahan untuk peserta yang baru masuk)
+ *  - breakout room memakai channel sendiri (`channelName`) dan chat-nya tidak disimpan (`persist: false`)
  *  - event tambahan        : didaftarkan lewat on(event, fn) sebelum join() (mis. "collab")
  */
-export function useRoomRealtime({ code, identity, name, onControl, onIncomingMessage }) {
+export function useRoomRealtime({ code, channelName = code, persist = true, identity, name, onControl, onIncomingMessage }) {
   const messages = ref([])
   const unread = ref(0)
   const chatOpen = ref(false)
@@ -19,6 +20,7 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
   const presence = ref({}) // identity -> { name, hand }
   const myHand = ref(null)
   let channel = null
+  let left = false
   const extraHandlers = new Map() // event -> [fn]
   const subscribedHooks = []
 
@@ -74,8 +76,9 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
 
   async function join() {
     if (!supabase) return
-    await loadHistory()
-    channel = supabase.channel(`kongkow:${code}`, {
+    if (persist) await loadHistory()
+    if (left) return // sudah pindah/keluar selagi riwayat dimuat
+    channel = supabase.channel(`kongkow:${channelName}`, {
       config: { broadcast: { self: false }, presence: { key: identity } },
     })
     channel
@@ -116,6 +119,7 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
     const msg = { id: crypto.randomUUID(), identity, name, text: clean, at: Date.now() }
     addMessage(msg)
     channel?.send({ type: 'broadcast', event: 'chat', payload: msg })
+    if (!persist) return
     supabase?.rpc('post_room_message', { p_code: code, p_sender: name, p_content: clean }).then(({ error }) => {
       if (error) console.warn('Failed to save chat message:', error.message)
     })
@@ -142,6 +146,7 @@ export function useRoomRealtime({ code, identity, name, onControl, onIncomingMes
   }
 
   async function leave() {
+    left = true
     if (channel) {
       await channel.untrack().catch(() => {})
       await supabase.removeChannel(channel)

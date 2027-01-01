@@ -1,7 +1,10 @@
 /**
  * POST /api/get-token
  * Body: { room_code, guest_id, display_name, host_secret? }
- * Response: { token, url, identity, is_host }
+ * Response: { token, url, identity, is_host, breakout }
+ *
+ * breakout = { n, name, channel } bila host menempatkan peserta ini di breakout room, atau null.
+ * Room-nya ditentukan server dari database, bukan dari permintaan klien.
  *
  * url = project LiveKit tempat room ini berlangsung, atau config aktif yang dipilih di /admin.
  *
@@ -14,6 +17,8 @@ import {
   getRoomPrivate, isHostSecretValid, supabaseAdmin, clearRoomMessages, isPastTtl, deleteRooms,
 } from '../lib/common.js'
 import { locateRoom, liveRoomExists } from '../lib/livekit.js'
+import { getBreakout, getMember, clearBreakouts } from '../lib/breakout.js'
+import { liveRoomName } from '../../src/lib/breakout.js'
 
 export default handler(async (req) => {
   const body = await readJson(req)
@@ -37,12 +42,19 @@ export default handler(async (req) => {
     await deleteRooms(room.id)
     throw new HttpError(404, 'Room not found')
   }
-  // Semua peserta sudah keluar (sesi LiveKit selesai) → chat sesi sebelumnya dihapus.
+  // Semua peserta sudah keluar (sesi LiveKit selesai) → chat & breakout sesi sebelumnya dihapus.
   // Cadangan untuk webhook room_finished, yang opsional.
-  if (count === 0 && !(await liveRoomExists(code))) await clearRoomMessages(room.id)
-  if (!isHost && count >= room.max_participants) {
+  if (count === 0 && !(await liveRoomExists(code))) await Promise.all([clearRoomMessages(room.id), clearBreakouts(room.id)])
+  // Diri sendiri tidak dihitung: peserta yang pindah room atau refresh tidak boleh ditolak saat room penuh.
+  const others = participants.filter((p) => p.identity !== guestId).length
+  if (!isHost && others >= room.max_participants) {
     throw new HttpError(403, `Room is full (max ${room.max_participants} participants)`)
   }
+
+  const session = await getBreakout(room.id)
+  const n = session ? (await getMember(room.id, guestId)).current_n : 0
+  const assigned = session?.rooms.find((r) => r.n === n)
+  const breakout = assigned ? { n, name: assigned.name, channel: assigned.key } : null
 
   const role = isHost ? 'host' : 'participant'
   const at = new AccessToken(lk.apiKey, lk.apiSecret, {
@@ -53,7 +65,7 @@ export default handler(async (req) => {
   })
   at.addGrant({
     roomJoin: true,
-    room: code,
+    room: liveRoomName(code, breakout?.n),
     canPublish: true,
     canSubscribe: true,
     canPublishData: true,
@@ -77,7 +89,7 @@ export default handler(async (req) => {
   if (logRes.error) console.warn('participant log failed:', logRes.error.message)
   if (touchRes.error) console.warn('touch room failed:', touchRes.error.message)
 
-  return json(200, { token, url: lk.url, identity: guestId, is_host: isHost })
+  return json(200, { token, url: lk.url, identity: guestId, is_host: isHost, breakout })
 })
 
 export const config = { path: '/api/get-token' }

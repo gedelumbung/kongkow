@@ -1,10 +1,12 @@
 /**
  * POST /api/moderate   (khusus host — PRD §4.5)
- * Body: { room_code, host_secret, action: 'mute'|'mute_all'|'stop_share'|'kick', identity? }
+ * Body: { room_code, host_secret, action: 'mute'|'mute_all'|'stop_share'|'kick', identity?, breakout? }
+ * breakout = nomor breakout room tempat host berada (0 / kosong = room utama).
  */
 import { TrackSource } from 'livekit-server-sdk'
 import { handler, readJson, json, HttpError, requireHost } from '../lib/common.js'
 import { locateRoom, roomService } from '../lib/livekit.js'
+import { liveRoomName, MAX_BREAKOUTS } from '../../src/lib/breakout.js'
 
 const MIC = [TrackSource.MICROPHONE]
 const SCREEN = [TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
@@ -26,6 +28,9 @@ const isHostParticipant = (p) => {
 export default handler(async (req) => {
   const body = await readJson(req)
   const { code } = await requireHost(body)
+  const n = body.breakout ?? 0
+  if (!Number.isInteger(n) || n < 0 || n > MAX_BREAKOUTS) throw new HttpError(400, 'Invalid breakout room')
+  const name = liveRoomName(code, n)
   const action = String(body.action || '')
   const identity = body.identity ? String(body.identity) : null
   const svc = roomService((await locateRoom(code)).config)
@@ -36,20 +41,20 @@ export default handler(async (req) => {
 
   switch (action) {
     case 'mute': {
-      const p = await svc.getParticipant(code, needIdentity())
-      return json(200, { ok: true, muted: await muteSources(svc, code, p, MIC) })
+      const p = await svc.getParticipant(name, needIdentity())
+      return json(200, { ok: true, muted: await muteSources(svc, name, p, MIC) })
     }
     case 'mute_all': {
-      const list = await svc.listParticipants(code)
-      const counts = await Promise.all(list.filter((p) => !isHostParticipant(p)).map((p) => muteSources(svc, code, p, MIC)))
+      const list = await svc.listParticipants(name)
+      const counts = await Promise.all(list.filter((p) => !isHostParticipant(p)).map((p) => muteSources(svc, name, p, MIC)))
       return json(200, { ok: true, muted: counts.reduce((a, b) => a + b, 0) })
     }
     case 'stop_share': {
-      const p = await svc.getParticipant(code, needIdentity())
-      return json(200, { ok: true, muted: await muteSources(svc, code, p, SCREEN) })
+      const p = await svc.getParticipant(name, needIdentity())
+      return json(200, { ok: true, muted: await muteSources(svc, name, p, SCREEN) })
     }
     case 'kick': {
-      await svc.removeParticipant(code, needIdentity())
+      await svc.removeParticipant(name, needIdentity())
       return json(200, { ok: true })
     }
     default:

@@ -80,11 +80,16 @@ Enter your name, create a room, share the link. Up to 25 participants with camer
 - Notification sounds when someone joins, a message arrives, or someone leaves. They are synthesized with the Web Audio API (no audio files) and can be turned off in **More options → Notification sounds**.
 - Refreshing the page (F5) brings you back to the pre-join screen. Your identity, name, device choices and host status are kept.
 
+**Breakout rooms**
+- The host splits the call into 1–8 breakout rooms, at random or by hand, with custom names and an optional timer. People move automatically, with their mic and camera kept as they were.
+- While the rooms are open, the host can visit any room, move people, change the timer, send an announcement to every room, and close them all.
+- Participants can return to the main room and rejoin their own breakout room. Refreshing brings them back to the room they were in.
+
 **Host controls**
-- Mute one participant or everyone.
+- Mute one participant or everyone (in the room you are in).
 - Stop someone's screen share.
 - Remove a participant.
-- End the call for everyone. The room link stays valid afterwards.
+- End the call for everyone, including breakout rooms. The room link stays valid afterwards.
 
 ---
 
@@ -131,6 +136,7 @@ The frontend never receives LiveKit credentials. It gets a short-lived JWT and t
    | `002_grant_service_role.sql` | Explicit grants for `service_role`, which newer projects need |
    | `003_permanent_links.sql` | Reopens rooms that were closed by the old 24-hour expiry rule |
    | `004_livekit_configs.sql` | Settings table for the active LiveKit config, and per-config usage tracking |
+   | `005_breakout_rooms.sql` | Breakout rooms |
 
 3. In **Project Settings → API Keys**, copy:
    - the **Project URL**
@@ -297,11 +303,22 @@ These live only for the duration of a call and are never written to the database
 
 Host-only actions (starting or ending polls, marking questions answered, pinning, clearing the whiteboard) are checked by every receiver against the sender's LiveKit role, not trusted from the message.
 
+### Breakout rooms
+
+Each breakout room is its own LiveKit room, named `{room_code}--b1` to `{room_code}--b8`, so audio, video and screen shares stay separate. The assignment is stored in Supabase (`room_breakouts`, `room_breakout_members`), and `/api/get-token` issues a token for the room the server has on record, not one the browser asks for.
+
+- **Moving.** When something changes, the server sends a small data packet through LiveKit. Each browser then asks `/api/breakout` where it should be and reconnects. Browsers also check every 30 seconds while rooms are open, in case a packet is missed.
+- **Closing.** Rooms close when the host closes them, when the timer runs out, or when the whole call ends.
+- **Chat and activities.** Each breakout room has its own chat, polls, Q&A and whiteboard. They are not saved, and someone who leaves a breakout room loses its chat on their screen. Main room chat is kept until the whole call is over.
+- **Capacity.** `max_participants` covers the main room and all breakout rooms together.
+- **LiveKit minutes.** Each person is in one room at a time, so breakout rooms do not multiply participant-minutes.
+- **New arrivals.** Someone who joins while rooms are open starts in the main room until the host moves them.
+
 ### Chat
 
 Chat history exists only for the current session. It is deleted when everyone has left, through whichever of these happens first:
 
-1. **The LiveKit webhook `room_finished`.** LiveKit closes an empty room about 20 seconds after the last participant leaves. This is immediate, but only if the webhook is configured.
+1. **The LiveKit webhook `room_finished`.** LiveKit closes an empty room about 20 seconds after the last participant leaves. While a breakout room is still in use, the chat is kept. This is immediate, but only if the webhook is configured.
 2. **The next join.** `/api/get-token` sees that the LiveKit room no longer exists and clears the old chat before admitting anyone.
 3. **The host ending the call for everyone.**
 4. **The hourly cleanup**, which removes chat for any room with no running LiveKit session.
@@ -321,6 +338,7 @@ Refreshing the page doesn't clear the chat as long as someone else is still in t
 - **Restricted inserts.** Anyone can create a room, but only specific columns are insertable. `is_active` and the timestamps always use their defaults.
 - **Hash-only secrets.** The database stores only `SHA-256(host_secret)`, which cannot be read with the anon key.
 - **Server-only privileged keys.** The service-role key and the LiveKit credentials exist only in Netlify Functions.
+- **Breakout assignments are decided on the server.** Only the host can assign people, and participants can only enter the main room or the breakout room they were assigned. Breakout chat uses a random Realtime channel name that only people in that room (and the host, when visiting) receive. As elsewhere in KongKow, a participant is identified only by their guest ID, which others in the call can see, so don't rely on breakout rooms for confidential discussions.
 - **Column grants.** In Postgres, `REVOKE SELECT (column)` has no effect while a table-level grant exists, and Supabase grants table-level access by default. The migration therefore revokes the table-level grants first, then re-grants specific columns.
 
 ---
@@ -331,14 +349,15 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 
 | Endpoint | Request body | Description |
 |---|---|---|
-| `POST /api/get-token` | `room_code`, `guest_id`, `display_name`, `host_secret?` | Validates the room and capacity, then issues a LiveKit JWT. Returns `{ token, url, identity, is_host }`. |
+| `POST /api/get-token` | `room_code`, `guest_id`, `display_name`, `host_secret?` | Validates the room and capacity, then issues a LiveKit JWT. Returns `{ token, url, identity, is_host, breakout }`, where `breakout` is `{ n, name, channel }` or `null` for the main room. |
 | `POST /api/room-presence` | `room_code`, `guest_id?` | Who is already in the call, for the pre-join screen. Returns `{ count, max, full, participants: [{ name, color, is_host }] }` (up to 8 names, excluding the caller). Other participants' identities are never returned. |
-| `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. |
+| `POST /api/moderate` | `room_code`, `host_secret`, `action`, `identity?`, `breakout?` | Host only. `action` is one of `mute`, `mute_all`, `stop_share`, `kick`. `breakout` is the number of the breakout room to act in (default `0`, the main room). |
+| `POST /api/breakout` | `room_code`, `guest_id`, `host_secret?`, `action`, … | Anyone: `state`, `move` (`n`). Host only: `start` (`rooms`, `assignments`, `minutes?`), `assign` (`identity`, `n`), `timer` (`minutes`), `announce` (`text`, `from?`), `end`. |
 | `POST /api/end-room` | `room_code`, `host_secret` | Host only. Disconnects everyone and clears the chat. The room link stays valid. |
 | `POST /api/livekit-webhook` | *(sent by LiveKit)* | Records `left_at`. On `room_finished` it clears the chat. |
 | `POST /api/admin` | `password`, `action`, `id?` | Admin only (`ADMIN_PASSWORD`). `action` is `status` (configs, connection check, test join and quota) or `activate` (make config `id` the active one). |
 | `GET /api/livekit-status` | *(none)* | The active LiveKit config for the home page. Returns `{ label, host, api_key, quota }`, where `api_key` is masked and `quota` is `available`, `exhausted` or `unknown`. See [LiveKit quota status](#livekit-quota-status). |
-| `cleanup-rooms` | *(scheduled, hourly)* | Clears chat of finished sessions and deletes rooms unused for more than one year. |
+| `cleanup-rooms` | *(scheduled, hourly)* | Clears chat and breakout rooms of finished sessions and deletes rooms unused for more than one year. |
 
 ---
 
@@ -346,13 +365,13 @@ All endpoints accept and return JSON. Errors are returned as `{ "error": "messag
 
 ```
 netlify/
-  functions/        get-token, room-presence, moderate, end-room, livekit-webhook, cleanup-rooms
+  functions/        get-token, room-presence, moderate, breakout, end-room, livekit-webhook, cleanup-rooms
   lib/common.js     Shared helpers: Supabase admin client, host verification, LiveKit RoomService, lifecycle rules
 supabase/
   migrations/       Schema, row-level security, grants and RPCs
 src/
-  composables/      useGuest (identity), useMeeting (LiveKit), useRoomRealtime (Supabase Realtime), useMicLevel
-  components/       PreJoin, MeetingRoom, VideoGrid, StageView, ParticipantTile, ControlBar, ChatPanel, ParticipantsPanel, …
+  composables/      useGuest (identity), useMeeting (LiveKit), useRoomRealtime (Supabase Realtime), useBreakout, useMicLevel
+  components/       PreJoin, MeetingRoom, VideoGrid, StageView, ParticipantTile, ControlBar, ChatPanel, ParticipantsPanel, BreakoutPanel, …
   lib/              rooms API client, notification sounds, speaker paging, link detection, toasts
   views/            HomeView, RoomView
 landing/            Static marketing site (deployed as a separate Netlify site) and README screenshots
@@ -366,6 +385,7 @@ netlify.toml        Build, dev and SPA redirect configuration
 | Symptom | Likely cause and fix |
 |---|---|
 | `Could not read room data` | The `service_role` role lacks table privileges. Run `002_grant_service_role.sql`. |
+| `Breakout rooms are not set up` | Run `005_breakout_rooms.sql`. |
 | `LiveKit is misconfigured` / `invalid API key` | `LIVEKIT_URL`, `LIVEKIT_API_KEY` or `LIVEKIT_API_SECRET` is wrong or still a placeholder. |
 | `/api/*` returns 404 locally | You ran `npm run dev`. Use `npx netlify dev` instead. |
 | Netlify build fails on Node version | Make sure `NODE_VERSION = "22"` is set (it already is in `netlify.toml`). |
